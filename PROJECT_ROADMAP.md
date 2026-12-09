@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Phase 1 — Project Foundation was completed and formally accepted by the project owner on 9 December 2026. Phase 2 is proposed for review and awaits separate authorization. Each row ends in a user-visible result or a reproducible engineering check; the MVP finishes at Phase 7. Advanced work may be skipped without weakening the stated MVP.
+Phase 1 was formally accepted on 9 December 2026. The owner has authorized Phase 2. Review its checkpoints in order: identity data and operator bootstrap, browser sessions, hospital-scoped authorization, then React integration. Checkpoint 1 local runtime verification and static source review are complete; formal owner acceptance is pending. Each row ends in a user-visible result or a reproducible engineering check. The MVP finishes at Phase 7. Advanced work may be skipped without weakening the stated MVP.
 
 | Phase | Depends on | Scope and deliverable | Acceptance gate and evidence |
 | --- | --- | --- | --- |

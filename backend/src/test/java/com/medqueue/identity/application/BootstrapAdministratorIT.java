@@ -1,0 +1,163 @@
+package com.medqueue.identity.application;
+
+import com.medqueue.audit.application.AuditWriter;
+import com.medqueue.identity.infrastructure.BootstrapAccounts;
+import com.medqueue.identity.infrastructure.PasswordConfiguration;
+import java.nio.CharBuffer;
+import java.util.Arrays;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.*;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class BootstrapAdministratorIT {
+    @Configuration
+    @EnableTransactionManagement
+    static class Transactions {}
+
+    private final PostgreSQLContainer db = new PostgreSQLContainer("postgres:18.7");
+    private final AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
+    private JdbcTemplate owner;
+    private JdbcTemplate runtime;
+    private BootstrapAdministrator bootstrap;
+
+    @BeforeAll
+    void start() {
+        db.start();
+        var admin = new JdbcTemplate(source(db.getUsername(), db.getPassword()));
+        String appSecret = UUID.randomUUID().toString();
+        String migrationSecret = UUID.randomUUID().toString();
+        // Generated UUIDs are test-only role credentials on this disposable server.
+        admin.execute("CREATE ROLE medqueue_app LOGIN PASSWORD '" + appSecret + "'");
+        admin.execute("CREATE ROLE medqueue_migrator LOGIN PASSWORD '" + migrationSecret + "'");
+        admin.execute("CREATE SCHEMA medqueue AUTHORIZATION medqueue_migrator");
+        admin.execute("ALTER ROLE medqueue_app SET search_path TO medqueue");
+        var migrator = source("medqueue_migrator", migrationSecret);
+        Flyway.configure().dataSource(migrator).defaultSchema("medqueue").target("1").load().migrate();
+        Flyway.configure().dataSource(migrator).defaultSchema("medqueue").load().migrate();
+        owner = new JdbcTemplate(migrator);
+        var app = source("medqueue_app", appSecret);
+        runtime = new JdbcTemplate(app);
+        context.registerBean(JdbcTemplate.class, () -> runtime);
+        context.registerBean(DataSourceTransactionManager.class, () -> new DataSourceTransactionManager(app));
+        context.register(Transactions.class, PasswordConfiguration.class, BootstrapAccounts.class,
+                AuditWriter.class, BootstrapAdministrator.class);
+        context.refresh();
+        bootstrap = context.getBean(BootstrapAdministrator.class);
+    }
+
+    private DataSource source(String name, String password) {
+        return new DriverManagerDataSource(db.getJdbcUrl(), name, password);
+    }
+
+    @BeforeEach
+    void resetDisposableFixture() {
+        owner.execute("TRUNCATE medqueue.audit_event, medqueue.membership, medqueue.hospital, medqueue.account");
+    }
+
+    @AfterAll
+    void stop() {
+        context.close();
+        db.stop();
+    }
+
+    @Test
+    void reportedEmailAndConsoleBufferCreateAMatchingCredential() {
+        String fixture = " " + UUID.randomUUID() + " ";
+        char[] input = fixture.toCharArray();
+        try {
+            assertTrue(bootstrap.createFirst("admin@medqueue.example", CharBuffer.wrap(input)));
+        } finally {
+            Arrays.fill(input, '\0');
+        }
+        String hash = runtime.queryForObject(
+                "SELECT password_hash FROM account WHERE email='admin@medqueue.example'", String.class);
+        var encoder = context.getBean(PasswordEncoder.class);
+        assertTrue(encoder.matches(fixture, hash));
+        assertFalse(encoder.matches(fixture.strip(), hash));
+    }
+
+    @Test
+    void competingOperatorsCreateOneAuditedAccountAndRetryPreservesItsHash() throws Exception {
+        String secret = UUID.randomUUID().toString();
+        var gate = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var attempts = java.util.stream.Stream.of("ONE@example.test", "TWO@example.test")
+                    .map(email -> pool.submit(() -> {
+                        gate.await();
+                        return bootstrap.createFirst(email, secret);
+                    })).toList();
+            gate.countDown();
+            assertNotEquals(attempts.get(0).get(20, TimeUnit.SECONDS), attempts.get(1).get(20, TimeUnit.SECONDS));
+        }
+        String hash = runtime.queryForObject("SELECT password_hash FROM account WHERE email = lower(email)", String.class);
+        assertTrue(context.getBean(PasswordEncoder.class).matches(secret, hash));
+        assertFalse(bootstrap.createFirst("another@example.test", UUID.randomUUID().toString()));
+        assertTrue(hash.equals(runtime.queryForObject("SELECT password_hash FROM account", String.class)));
+        assertEquals(1, owner.queryForObject("SELECT count(*) FROM medqueue.audit_event", Integer.class));
+        assertThrows(DataAccessException.class, () -> runtime.execute("DELETE FROM audit_event"));
+    }
+
+    @Test
+    void invalidOrOccupiedIdentityCannotBePromotedAndAuditFailureRollsBack() {
+        String secret = UUID.randomUUID().toString();
+        assertThrows(IllegalArgumentException.class, () -> bootstrap.createFirst("invalid", secret));
+        assertThrows(IllegalArgumentException.class, () -> bootstrap.createFirst("ok@example.test", "short"));
+        runtime.update("INSERT INTO account(email,display_name,kind) VALUES ('patient@example.test','Patient','PATIENT')");
+        assertThrows(IllegalStateException.class, () -> bootstrap.createFirst("PATIENT@example.test", secret));
+        owner.execute("REVOKE INSERT ON medqueue.audit_event FROM medqueue_app");
+        try {
+            assertThrows(DataAccessException.class, () -> bootstrap.createFirst("operator@example.test", secret));
+            assertEquals(0, runtime.queryForObject("SELECT count(*) FROM account WHERE kind='SUPER_ADMIN'", Integer.class));
+        } finally {
+            owner.execute("GRANT INSERT ON medqueue.audit_event TO medqueue_app");
+        }
+    }
+
+    @Test
+    void hospitalRolesStayScopedAndOnlyStaffCanHoldThem() {
+        UUID first = hospital("North");
+        UUID second = hospital("South");
+        UUID staff = owner.queryForObject("""
+                INSERT INTO medqueue.account(email, display_name, kind, password_hash)
+                VALUES ('staff@example.test','Staff','STAFF',?) RETURNING id
+                """, UUID.class, context.getBean(PasswordEncoder.class).encode(UUID.randomUUID().toString()));
+        UUID patient = owner.queryForObject("""
+                INSERT INTO medqueue.account(email, display_name, kind)
+                VALUES ('patient@example.test','Patient','PATIENT') RETURNING id
+                """, UUID.class);
+        String grant = "INSERT INTO medqueue.membership(hospital_id,user_id,role) VALUES (?,?,?)";
+        owner.update(grant, first, staff, "DOCTOR");
+        owner.update(grant, second, staff, "RECEPTIONIST");
+        assertEquals(0, owner.queryForObject("""
+                SELECT count(*) FROM medqueue.membership WHERE hospital_id=? AND user_id=? AND role='DOCTOR'
+                """, Integer.class, second, staff));
+        assertThrows(DataAccessException.class, () -> owner.update(grant, first, staff, "DOCTOR"));
+        assertThrows(DataAccessException.class, () -> owner.update(grant, first, patient, "DOCTOR"));
+        assertThrows(DataAccessException.class, () -> owner.update(grant, first, staff, "SUPER_ADMIN"));
+        assertThrows(DataAccessException.class, () -> owner.update("UPDATE medqueue.account SET kind='PATIENT' WHERE id=?", staff));
+        assertThrows(DataAccessException.class, () -> owner.execute(
+                "INSERT INTO medqueue.account(email,display_name,kind) VALUES ('invalid@example.test','Staff','STAFF')"));
+        assertThrows(DataAccessException.class, () -> runtime.update(grant, first, staff, "CLINICAL_STAFF"));
+    }
+
+    private UUID hospital(String name) {
+        return owner.queryForObject("INSERT INTO medqueue.hospital(name,zone_id) VALUES (?,'Asia/Kolkata') RETURNING id",
+                UUID.class, name);
+    }
+}

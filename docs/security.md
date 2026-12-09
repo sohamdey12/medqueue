@@ -25,6 +25,8 @@ Local means the principal has an active membership in the resource's own hospita
 
 ## Browser authentication
 
+Operator bootstrap uses the separate `bootstrap-admin` non-web profile and the private terminal procedure in [the checkpoint guide](identity-bootstrap.md). A normal startup leaves an empty identity store empty. Under PostgreSQL READ COMMITTED, transaction advisory lock 73921001 serializes the check for any existing platform administrator with creation and the audit insert. Future platform deactivation commands must take that same lock. An inactive administrator still counts, so bootstrap cannot serve as password recovery or reactivation.
+
 - One backend instance and same-origin SPA allow framework-managed server sessions. Rotate the session ID at login, invalidate on logout, enforce 30 min idle and 8 h absolute lifetime with server checks, clear cookie on expiry. In-memory session loss requires login again. Business records survive.
 - In HTTPS environments use a host-only __Host- cookie with Secure, HttpOnly, SameSite=Lax and Path=/. Restrict any local HTTP cookie exception to loopback development with a different cookie name; production profile fails closed. Store no credential in localStorage, URLs or Redux.
 - Use the Spring Security session CSRF token pattern. Fetch /auth/csrf before the first unsafe request, include the named header on all unsafe HTTP methods including login/logout, and obtain a fresh token after authentication changes. Use exact Origin policy, same-origin reverse proxy or Vite dev proxy; no credentialed wildcard CORS.

@@ -4,7 +4,7 @@ Hospital Appointment & Intelligent Patient Queue Management System · Phase 1 fo
 
 Two patients see the same available slot. Only one should leave with a confirmation. At the hospital, two staff members press “call next”. Only one patient should be called. MedQueue uses these two everyday problems to connect relational database design, Java transactions, browser security and real-time UI updates in one explainable portfolio project.
 
-**Current state:** the foundation has a Spring Boot entry point, one database migration, and a React system-status page. The page checks the real application/database readiness endpoint through Nginx. Appointment and queue features are planned for later milestones. [Verification results](PROJECT_STATUS.md)
+The accepted foundation serves a React system-status page through Nginx and checks database-backed readiness. Phase 2 checkpoint 1 adds a forward-only identity migration and an opt-in administrator bootstrap. Local verification has passed all ten automated tests, interactive administrator creation, audit integrity and idempotent retry. Formal checkpoint acceptance is pending. Browser authentication, staff provisioning, appointments and queues are planned. [Checkpoint guide](docs/identity-bootstrap.md) · [Verification results](PROJECT_STATUS.md)
 
 ## Run locally
 

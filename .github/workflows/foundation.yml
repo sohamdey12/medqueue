@@ -8,6 +8,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify identity against disposable PostgreSQL
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          sh backend/mvnw --batch-mode "-Dtest=*Test,BootstrapAdministratorIT" test
       - name: Create ephemeral local credentials
         run: |
           for name in POSTGRES_PASSWORD APP_DB_PASSWORD MIGRATION_DB_PASSWORD; do
@@ -23,6 +28,7 @@ jobs:
           test "$response" = 404
           jq -e '.status == 404 and .title != null' /tmp/problem
           docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='1' AND success" | grep -x 1
+          docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='2' AND success" | grep -x 1
       - name: Stop ephemeral CI stack
         if: always()
         run: docker compose down

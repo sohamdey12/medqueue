@@ -1,5 +1,26 @@
 # Project status
 
+## Phase 2 checkpoint 1 | Identity data and administrator bootstrap
+
+Owner authorization received after Phase 1 approval commit `8776af2`. Checkpoint 1 is implemented in the working tree and has passed local runtime verification and static source review, with formal owner acceptance pending. Browser authentication is the next checkpoint after acceptance.
+
+| Area | Evidence on 9 December 2026 |
+| --- | --- |
+| Database | Ran V1 followed by V2 directly as the migration role on an isolated PostgreSQL 18.7 cluster. Four domain tables were created. Runtime audit INSERT/UPDATE/DELETE privileges returned true/false/false. Direct SQL accepted different roles in two hospitals and rejected a duplicate grant, a patient membership and a change of account kind. The accepted V1 file matches HEAD. |
+| Owner verification before remediation | On Windows, Java 21 dependency resolution, compilation, executable JAR and all four original tests passed with UTC specified. The isolated review stack built and started, Flyway V1/V2 succeeded, normal startup created zero administrators, homepage returned 200, readiness UP and public Actuator 404. The browser readiness interface rendered. |
+| Packaged bootstrap blocker | Two terminal attempts on the owner's laptop reached combined credential validation. Subsequent read-only inspection found zero SUPER_ADMIN accounts and zero BOOTSTRAP_ADMIN events. The exact rejected input and transport cause are undetermined. |
+| Targeted remediation | The one-off process takes a synthetic email from its environment and reads a single hidden password. Separate validation errors disclose no input. The versioned hash, transaction, PostgreSQL lock and audit writer are unchanged. Surefire forks use UTC. |
+| Workspace evidence after remediation | Offline Maven verify compiled and packaged the revised JAR. Six unit tests passed with zero failures, errors or skips. A Windows Java 21 pseudo-terminal probe accepted the reported email and a disposable hidden marker through the original two-read sequence. The explicit full-suite attempt passed the six unit tests but failed at PostgreSQL Testcontainers setup because the Docker Desktop pipe was inaccessible. The four integration cases did not execute in that attempt. |
+| Owner verification after remediation | On Windows 11, all ten tests passed: six unit tests and four PostgreSQL integration tests, with zero failures, errors or skips. Maven reported BUILD SUCCESS. The isolated review backend Docker image rebuilt successfully. |
+| Packaged bootstrap verification | The existing `medqueue-identity-review_pgdata` volume was confirmed. A password shorter than 12 characters was correctly rejected. A subsequent valid hidden password entry successfully created the administrator. Retry returned Administrator already provisioned. |
+| Database and audit evidence | Counts before creation, after creation and after retry were respectively `0\|0\|0`, `1\|1\|1` and `1\|1\|1`. Exactly one bootstrap event is linked to the expected active platform administrator. |
+| Source and repository review | Static review covered twelve new files and eight modified tracked files. No blocking implementation defect was identified within checkpoint scope. V1 remains unchanged and Phase 1 Git history is preserved. |
+| Remaining acceptance gate | Local runtime verification is complete. Hosted CI, dependency vulnerability scanning and browser authentication remain unverified. The exact cause of the first two combined-validation failures remains undetermined. Final documentation review, implementation commit and formal owner acceptance are pending. |
+
+The bootstrap takes a PostgreSQL transaction lock because an empty account table has no administrator row to lock. The second operator checks again after the first commits. Account creation and audit share the transaction, so an audit failure should undo creation. Privileged staff grants, revocations, browser sessions and HTTP policy tests belong to the following checkpoints.
+
+Run the [Windows build and verification guide](docs/identity-bootstrap.md). Suggested commit after verification: `feat: add identity schema and first administrator bootstrap`.
+
 ## Phase 1 acceptance report — 9 December 2026
 
 **Decision: Phase 1 — Project Foundation is complete and formally accepted by the project owner on 9 December 2026.** The Windows results below are owner-reported, with repository artifacts and the root commit checked in the workspace.

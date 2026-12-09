@@ -4,6 +4,8 @@ This is a migration specification. The first migration and schema validation bel
 
 ## Relationships
 
+V2 implements account, hospital, membership and audit_event. V1 remains the foundation baseline. The runtime role can read and insert accounts and insert audit events. Other grants arrive with their authorized write paths. The V2 audit allowlist admits only the platform bootstrap event. Later migrations must extend that allowlist when adding actions. Normalized lowercase account emails are unique. Account kind is immutable and the membership trigger requires a staff account. Hospital zone validation belongs to the future facility creation command.
+
 ```mermaid
 erDiagram
   ACCOUNT ||--o{ MEMBERSHIP : holds
