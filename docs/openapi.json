@@ -1,0 +1,38 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "MedQueue business API",
+    "version": "0.1.0",
+    "description": "Phase 1 foundation. Business operations will be added with their milestones."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "paths": {},
+  "components": {
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

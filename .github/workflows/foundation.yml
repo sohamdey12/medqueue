@@ -1,0 +1,28 @@
+name: Foundation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Create ephemeral local credentials
+        run: |
+          for name in POSTGRES_PASSWORD APP_DB_PASSWORD MIGRATION_DB_PASSWORD; do
+            echo "$name=$(openssl rand -hex 24)" >> .env
+          done
+      - name: Build, typecheck, migrate and wait for readiness
+        run: docker compose up --build --wait --wait-timeout 180
+      - name: Check the same-origin page, readiness, errors and migration
+        run: |
+          curl -fsS http://localhost:8080/ | grep -F 'MedQueue'
+          curl -fsS http://localhost:8080/status | jq -e '.status == "UP"'
+          response=$(curl -sS -H 'Accept: application/problem+json' -o /tmp/problem -w '%{http_code}' http://localhost:8080/api/v1/missing)
+          test "$response" = 404
+          jq -e '.status == 404 and .title != null' /tmp/problem
+          docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='1' AND success" | grep -x 1
+      - name: Stop ephemeral CI stack
+        if: always()
+        run: docker compose down

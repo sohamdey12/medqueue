@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+wrapper="$root/.mvn/wrapper/maven-wrapper.jar"
+if [ ! -f "$wrapper" ]; then
+  url=$(sed -n 's/^wrapperUrl=//p' "$root/.mvn/wrapper/maven-wrapper.properties")
+  tmp=$(mktemp "$wrapper.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  curl -fsSL "$url" -o "$tmp"
+  mv "$tmp" "$wrapper"
+fi
+exec java "-Dmaven.multiModuleProjectDirectory=$root" -classpath "$wrapper" org.apache.maven.wrapper.MavenWrapperMain -f "$root/pom.xml" "$@"

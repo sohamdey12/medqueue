@@ -1,0 +1,55 @@
+# MedQueue
+
+Hospital Appointment & Intelligent Patient Queue Management System · Phase 1 foundation
+
+Two patients see the same available slot. Only one should leave with a confirmation. At the hospital, two staff members press “call next”. Only one patient should be called. MedQueue uses these two everyday problems to connect relational database design, Java transactions, browser security and real-time UI updates in one explainable portfolio project.
+
+**Current state:** the foundation has a Spring Boot entry point, one database migration, and a React system-status page. The page checks the real application/database readiness endpoint through Nginx. Appointment and queue features are planned for later milestones. [Verification results](PROJECT_STATUS.md)
+
+## Run locally
+
+Use Docker Engine with Compose and access to the public dependency registries. In PowerShell from the project root:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Set three distinct random local passwords in .env. Keep this file private. On first startup PostgreSQL uses them to initialize the volume. Keep the same values on subsequent starts.
+
+```powershell
+docker compose up --build --wait
+```
+
+Open [MedQueue locally](http://localhost:8080). Choose **Check connection** to refresh the database-backed readiness result. Run `docker compose down` to stop the stack and retain the database volume.
+
+## Foundation checks
+
+The backend builds with `backend\mvnw.cmd verify` on Windows or `sh backend/mvnw verify` on Linux. The wrapper retrieves Apache Maven 3.9.16 on first use. For a standalone frontend build, run `npm install --package-lock-only`, then `npm ci` and `npm run build` in frontend/. Keep the generated lockfile for subsequent clean installs. A Node 24 build container can bootstrap the first dependency graph while this lockfile is pending. CI builds both images, then checks HTML, readiness, a Problem Details response and the Flyway history row. [Initial OpenAPI contract](docs/openapi.json)
+
+## Planned demonstration
+
+1. A patient finds a doctor, books a dated slot and can cancel or reschedule.
+2. A receptionist checks the patient in. A private page shows their token, position and estimated wait. The waiting-room screen shows tokens only.
+3. A doctor calls and completes a consultation. Authorized clinical staff can adjust operational priority with an audited reason.
+4. Two browser windows follow the same queue. Refreshing or reconnecting recovers its committed state.
+5. An integration test will exercise 100 simultaneous attempts for one slot and inspect what PostgreSQL actually stored.
+
+## Design guide
+
+| Read | Use it to answer |
+| --- | --- |
+| [Requirements and scope](docs/requirements.md) | Which workflows make a complete MVP? What will count as success? |
+| [Architecture](docs/architecture.md) | Which module owns each decision, and how do requests reach it? |
+| [Stack](docs/stack.md) | Which versions fit together, and why is each tool needed? |
+| [Database](docs/database.md) | Which constraints survive competing requests or a restart? |
+| [Workflows](docs/workflows.md) | What happens inside a booking, check-in, priority change or reconnection? |
+| [HTTP contract](docs/api.md) | What can each client send, receive, retry or recover from? |
+| [Access and privacy](docs/security.md) | Who can see or change a resource? |
+| [Verification and deployment](docs/verification-and-deployment.md) | How will we prove correctness and run a reproducible demo? |
+| [Decisions and evolution](docs/decisions.md) | Which trade-offs are deliberate, and what evidence would justify more infrastructure? |
+
+[Milestones](PROJECT_ROADMAP.md) · [Current status](PROJECT_STATUS.md) · [Contributor instructions](AGENTS.md)
+
+Synthetic patient data throughout. The application is designed for outpatient operations. Clinical decisions stay with authorized people.
+
+[Pre-implementation architecture review and Phase 1 conditions](docs/architecture-review.md)
