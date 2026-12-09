@@ -1,8 +1,25 @@
 # Project status
 
+## Phase 2 checkpoint 1 acceptance report
+
+**Decision: Accepted by the project owner on 10 December 2026.**
+
+- Implementation commit: `b932cea1650b0c13d027309e2a12b666bb1d7fe2`.
+- Parent commit: `8776af2e04fb3cd9d12ab92212c48589c32097ff`.
+- All six unit tests and four PostgreSQL integration tests passed.
+- Maven packaging and the isolated Docker backend build succeeded.
+- Interactive administrator creation and idempotent retry succeeded.
+- Database and linked audit counts were verified before creation, after creation and after retry.
+- The accepted V1 foundation migration remains unchanged.
+- The implementation commit contains all twenty reviewed files.
+
+Acceptance is limited to the identity schema and operator bootstrap scope. Hosted CI, dependency vulnerability scanning, browser authentication and broader tenant authorization remain unverified. The first two combined-validation failures remain unexplained.
+
+The owner authorizes Phase 2 checkpoint 2 (Browser Authentication and Sessions) after this acceptance record is committed. Preserve the accepted V1 and V2 migrations and existing database volumes.
+
 ## Phase 2 checkpoint 1 | Identity data and administrator bootstrap
 
-Owner authorization received after Phase 1 approval commit `8776af2`. Checkpoint 1 is implemented in the working tree and has passed local runtime verification and static source review, with formal owner acceptance pending. Browser authentication is the next checkpoint after acceptance.
+Owner authorization received after Phase 1 approval commit `8776af2`. Checkpoint 1 was implemented and verified at commit b932cea1650b0c13d027309e2a12b666bb1d7fe2 and formally accepted by the project owner on 10 December 2026. Checkpoint 2 is authorized to begin after this acceptance record is committed.
 
 | Area | Evidence on 9 December 2026 |
 | --- | --- |
@@ -15,11 +32,11 @@ Owner authorization received after Phase 1 approval commit `8776af2`. Checkpoint
 | Packaged bootstrap verification | The existing `medqueue-identity-review_pgdata` volume was confirmed. A password shorter than 12 characters was correctly rejected. A subsequent valid hidden password entry successfully created the administrator. Retry returned Administrator already provisioned. |
 | Database and audit evidence | Counts before creation, after creation and after retry were respectively `0\|0\|0`, `1\|1\|1` and `1\|1\|1`. Exactly one bootstrap event is linked to the expected active platform administrator. |
 | Source and repository review | Static review covered twelve new files and eight modified tracked files. No blocking implementation defect was identified within checkpoint scope. V1 remains unchanged and Phase 1 Git history is preserved. |
-| Remaining acceptance gate | Local runtime verification is complete. Hosted CI, dependency vulnerability scanning and browser authentication remain unverified. The exact cause of the first two combined-validation failures remains undetermined. Final documentation review, implementation commit and formal owner acceptance are pending. |
+| Formal acceptance | The owner formally accepted Checkpoint 1 on 10 December 2026 at implementation commit b932cea1650b0c13d027309e2a12b666bb1d7fe2. Local runtime verification, static source review, documentation review and implementation commit verification are complete. |
 
 The bootstrap takes a PostgreSQL transaction lock because an empty account table has no administrator row to lock. The second operator checks again after the first commits. Account creation and audit share the transaction, so an audit failure should undo creation. Privileged staff grants, revocations, browser sessions and HTTP policy tests belong to the following checkpoints.
 
-Run the [Windows build and verification guide](docs/identity-bootstrap.md). Suggested commit after verification: `feat: add identity schema and first administrator bootstrap`.
+Run the [Windows build and verification guide](docs/identity-bootstrap.md). Implementation commit: `b932cea` (`feat: add identity schema and first administrator bootstrap`).
 
 ## Phase 1 acceptance report — 9 December 2026
 
