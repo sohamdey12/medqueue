@@ -11,7 +11,7 @@ Two patients see the same available slot. Only one should leave with a confirmat
 Use Docker Engine with Compose and access to the public dependency registries. In PowerShell from the project root:
 
 ```powershell
-Copy-Item .env.example .env
+if (!(Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 ```
 
 Set three distinct random local passwords in .env. Keep this file private. On first startup PostgreSQL uses them to initialize the volume. Keep the same values on subsequent starts.
@@ -24,7 +24,7 @@ Open [MedQueue locally](http://localhost:8080). Choose **Check connection** to r
 
 ## Foundation checks
 
-The backend builds with `backend\mvnw.cmd verify` on Windows or `sh backend/mvnw verify` on Linux. The wrapper retrieves Apache Maven 3.9.16 on first use. For a standalone frontend build, run `npm install --package-lock-only`, then `npm ci` and `npm run build` in frontend/. Keep the generated lockfile for subsequent clean installs. A Node 24 build container can bootstrap the first dependency graph while this lockfile is pending. CI builds both images, then checks HTML, readiness, a Problem Details response and the Flyway history row. [Initial OpenAPI contract](docs/openapi.json)
+The backend builds with `backend\mvnw.cmd verify` on Windows or `sh backend/mvnw verify` on Linux. The wrapper retrieves Apache Maven 3.9.16 on first use. For a standalone frontend build, run `npm ci` and `npm run build` in frontend/ using the committed lockfile. The verified production build uses the Linux Docker builder. CI builds both images, then checks HTML, readiness, a Problem Details response and the Flyway history row. [Initial OpenAPI contract](docs/openapi.json)
 
 ## Planned demonstration
 

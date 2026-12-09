@@ -22,7 +22,7 @@ For every implementation milestone capture commands, toolchain, pass/fail counts
 
 ## Reviewed evidence gates
 
-Owner approval for Phase 1 has been received. During Phase 1 resolve exact dependencies from their registries, check peer/engine metadata and advisories, commit reproducible pins and verify the effective BOM, typecheck, build, migration and health. At Phase 4/5 include direct SQL constraint checks, a real commit for deferred constraints and the race matrix in [architecture review](docs/architecture-review.md). No implementation gate has passed yet.
+Owner approval for Phase 1 has been received. During Phase 1 resolve exact dependencies from their registries, check peer/engine metadata and advisories, commit reproducible pins and verify the effective BOM, typecheck, build, migration and health. At Phase 4/5 include direct SQL constraint checks, a real commit for deferred constraints and the race matrix in [architecture review](docs/architecture-review.md). The local Phase 1 build, database and web smoke gates passed. The acceptance report in PROJECT_STATUS.md tracks documentation closeout and owner approval.
 
 | Optional milestone | Adoption criterion | Acceptance experiment |
 | --- | --- | --- |
