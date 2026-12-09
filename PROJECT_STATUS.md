@@ -2,7 +2,7 @@
 
 ## Phase 1 acceptance report — 9 December 2026
 
-**Decision: local functional gates passed; final evidence review and owner acceptance pending.** The Windows results below are owner-reported, with repository artifacts and the root commit checked in the workspace.
+**Decision: Phase 1 — Project Foundation is complete and formally accepted by the project owner on 9 December 2026.** The Windows results below are owner-reported, with repository artifacts and the root commit checked in the workspace.
 
 | Foundation requirement | Evidence and outcome |
 | --- | --- |
@@ -14,7 +14,7 @@
 | HTTP contract and error handling | docs/openapi.json supplies the initial OpenAPI 3.1.1 contract. The missing-route test returned Problem Details; private management path returned 404 externally. |
 | Health, same-origin UI and CI | Backend liveness/readiness UP, Nginx /status UP, page HTTP 200 and styled readiness message observed. Basic CI workflow present. Hosted execution and an independently observed button-triggered network request have no recorded run. |
 
-**Remaining closeout:** All documented local technical acceptance gates have supporting evidence. Verify the final documentation commit as a direct child of the initial commit, confirm its reviewed tree and clean local status, then obtain explicit owner approval. No functional runtime blocker was reported. Base image tags are mutable; identities below identify the tested images. The frontend audit supplies no backend/image vulnerability assessment. Wider security scans, automated feature tests, restore drills and performance benchmarks belong to later milestones. Phase 2 requires separate authorization.
+**Closure evidence:** All documented local technical acceptance criteria passed. Acceptance documentation commit d5e8b12522269ddf380b13a021b2ed1f5770b59c directly follows foundation commit 3e68058a54ff626946eeec7edce2dd1de1d85fb8. The reviewed tree and clean main branch were verified before recording this approval. The owner accepted the documented limitations for a development foundation. No mandatory technical acceptance blockers remain. Base image tags are mutable; identities below identify the tested images. The frontend audit supplies no backend/image vulnerability assessment. Wider security scans, automated feature tests, restore drills and performance benchmarks belong to later milestones. Phase 2 requires separate authorization.
 
 **Running Docker image identity verification passed** on the owner’s Windows laptop. Docker reported the following identities for the running containers.
 

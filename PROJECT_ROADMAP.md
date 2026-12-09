@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Phase 1 is authorized. The foundation files are present and its verification gate is open. Each row ends in a user-visible result or a reproducible engineering check; the MVP finishes at Phase 7. Advanced work may be skipped without weakening the stated MVP.
+Phase 1 — Project Foundation was completed and formally accepted by the project owner on 9 December 2026. Phase 2 is proposed for review and awaits separate authorization. Each row ends in a user-visible result or a reproducible engineering check; the MVP finishes at Phase 7. Advanced work may be skipped without weakening the stated MVP.
 
 | Phase | Depends on | Scope and deliverable | Acceptance gate and evidence |
 | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ For every implementation milestone capture commands, toolchain, pass/fail counts
 
 ## Reviewed evidence gates
 
-Owner approval for Phase 1 has been received. During Phase 1 resolve exact dependencies from their registries, check peer/engine metadata and advisories, commit reproducible pins and verify the effective BOM, typecheck, build, migration and health. At Phase 4/5 include direct SQL constraint checks, a real commit for deferred constraints and the race matrix in [architecture review](docs/architecture-review.md). The local Phase 1 build, database and web smoke gates passed. The acceptance report in PROJECT_STATUS.md tracks documentation closeout and owner approval.
+Owner approval for Phase 1 has been received. During Phase 1 resolve exact dependencies from their registries, check peer/engine metadata and advisories, commit reproducible pins and verify the effective BOM, typecheck, build, migration and health. At Phase 4/5 include direct SQL constraint checks, a real commit for deferred constraints and the race matrix in [architecture review](docs/architecture-review.md). The local Phase 1 build, database and web smoke gates passed. The acceptance report in PROJECT_STATUS.md records the passed checks, limitations and formal closure.
 
 | Optional milestone | Adoption criterion | Acceptance experiment |
 | --- | --- | --- |
