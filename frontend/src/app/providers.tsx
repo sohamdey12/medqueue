@@ -1,10 +1,26 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ApiClient } from '../shared/api/client'
 import { IdentityScope, createQueryClient } from './scope'
-const Context = createContext<{api: ApiClient; scope: IdentityScope} | null>(null)
+import { BrowserIdentity } from '../features/identity/session'
+const Context = createContext<{api: ApiClient; scope: IdentityScope; identity: BrowserIdentity} | null>(null)
 export function AppProviders({ children }: {children: ReactNode}) {
-  const [services] = useState(() => ({ api: new ApiClient(), scope: new IdentityScope() }))
+  const peers = useRef<BroadcastChannel | null>(null)
+  const [services] = useState(() => {
+    const api = new ApiClient()
+    const scope = new IdentityScope()
+    const identity = new BrowserIdentity(api, scope, () => peers.current?.postMessage('session-changed'))
+    return { api, scope, identity }
+  })
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return
+    const channel = new BroadcastChannel('medqueue-session')
+    peers.current = channel
+    channel.onmessage = event => {
+      if (event.data === 'session-changed') void services.identity.refresh()
+    }
+    return () => { peers.current = null; channel.close() }
+  }, [services])
   // Public responses never share the private identity cache.
   const [publicClient] = useState(createQueryClient)
   return <Context.Provider value={services}><QueryClientProvider client={publicClient}>{children}</QueryClientProvider></Context.Provider>

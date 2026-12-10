@@ -21,3 +21,9 @@ a[aria-current="page"] { font-weight: 700; }
 .skip { position: absolute; left: 1rem; top: -5rem; background: white; padding: .7rem; z-index: 1; }
 .skip:focus { top: .5rem; }
 .eyebrow { font-size: .85rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
+
+.account-form { display: grid; gap: 1rem; max-width: 25rem; margin-bottom: 1.25rem; }
+.account-form label { display: grid; gap: .35rem; font-weight: 600; }
+.account-form input { padding: .65rem; border: 1px solid #69847e; border-radius: .35rem; font: inherit; }
+.account-form input:focus-visible { outline: 3px solid #00438a; outline-offset: 2px; }
+.account-form button { justify-self: start; }

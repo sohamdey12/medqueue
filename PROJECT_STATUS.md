@@ -1,6 +1,18 @@
 # Project status
 
-## Current gate - Phase 2 checkpoint 4A formally accepted, 10 December 2026
+## Current gate - Phase 2 checkpoint 4B formally accepted, 10 December 2026
+
+The owner approved the browser identity workflows after automated and live verification. Parent commit `4b83ac6661406373085782416c9d3445971e2341`, parent tree `4b8f30d76099d9f8dd008868fb282ed93e4e199d`. Before these acceptance edits, all 114 blobs matched POST-4B-VERIFIED-BLOBS.tsv and the candidate reproduced tree `04c8541790c38fa405035bb06f4d935fe9b5cd36`. The 11 changed paths leave 103 baseline files protected.
+
+| Gate | Owner-reported local evidence |
+| --- | --- |
+| Automated verification | Candidate ZIP checksum and fresh locked install passed. All 30 frontend tests (18 existing and 12 new), strict typecheck and production build passed. npm audit reported zero vulnerabilities at verification time. All 73 backend tests passed with zero failures, errors or skips. Flyway V1-V7 and executable JAR packaging passed. Total: 103 passing tests. |
+| Isolated live stack | All three services healthy, Flyway V1-V7 successful and readiness UP. Compose project `medqueue-4b-live-7d39cff25e94`, volume `medqueue-4b-live-7d39cff25e94_pgdata`, browser origin `http://127.0.0.1:52445`. |
+| Live walkthrough | All seven checks passed: anonymous profile protection, patient registration, login and profile refresh, persistent profile edit, explicit session activity confirmation, cross-tab logout, and post-logout access protection. No unexpected observations reported. |
+
+Acceptance covers the verified synthetic patient workflows. The remaining Git step is local acceptance commit and post-commit verification. Preserve the live review environment. Checkpoint 4C requires separate authorization. [Implementation and verification guide](docs/browser-identity-ui.md)
+
+## Historical gate - Phase 2 checkpoint 4A formally accepted, 10 December 2026
 
 The owner approved the automated verification of the frontend foundation and authorized local acceptance commit preparation. Baseline commit `f166ef5f0ab4900dc52137dac40878dc723ae60f`, tree `a7861847b1ff433877a5ca1895d015f73feac68d`. The accepted scope covers the public routes and shell, typed Fetch client for the 15 existing identity operations, CSRF and Problem Details handling, private query isolation infrastructure, and frontend test setup.
 

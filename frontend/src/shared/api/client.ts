@@ -16,13 +16,14 @@ export class ApiClient {
   private generation = 0
   constructor(private readonly fetcher: Fetcher = (...args) => fetch(...args)) { this.csrf = new CsrfState(fetcher) }
   clearSession() { this.generation++; this.csrf.clear() }
-  private async request<T>(method: Method, path: string, expected: number, decode: c.Decoder<T>, body?: unknown, options: Options = {}): Promise<T> {
+  private async request<T>(method: Method, path: string, expected: number, decode: c.Decoder<T>, body?: unknown, options: Options = {}, userActivity = false): Promise<T> {
     const unsafe = method !== 'GET'
     const generation = this.generation
     const assertCurrent = () => { if (generation !== this.generation) throw new DOMException('Obsolete session', 'AbortError') }
     const signal = AbortSignal.any([AbortSignal.timeout(15000), ...(options.signal ? [options.signal] : [])])
     signal.throwIfAborted()
     const headers = new Headers({ Accept: 'application/json, application/problem+json' })
+    if (userActivity) headers.set('X-MedQueue-Activity', 'user')
     if (unsafe) { const { headerName, token } = await this.csrf.get(); headers.set(headerName, token) }
     if (body !== undefined) headers.set('Content-Type', 'application/json')
     assertCurrent()
@@ -54,6 +55,7 @@ export class ApiClient {
   async login(email: string, password: string) { const generation = this.generation; try { return await this.request('POST', '/auth/login', 200, c.self, { email, password }) } finally { if (generation === this.generation) this.clearSession() } }
   async logout() { const generation = this.generation; try { await this.request('POST', '/auth/logout', 204, () => undefined) } finally { if (generation === this.generation) this.clearSession() } }
   me(options?: Options) { return this.request('GET', '/me', 200, c.self, undefined, options) }
+  confirmActivity() { return this.request('GET', '/me', 200, c.self, undefined, {}, true) }
   register(body: {email: string; displayName: string; password: string}) { return this.request('POST', '/auth/register', 201, c.profile, body) }
   updateProfile(displayName: string) { return this.request('PATCH', '/me', 200, c.self, { displayName }) }
   hospitals(page = 0, size = 20, options?: Options) { return this.request('GET', '/hospitals' + paging(page, size), 200, c.page(c.directoryItem), undefined, options) }
