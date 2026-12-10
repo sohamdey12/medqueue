@@ -309,4 +309,878 @@ class BrowserAuthenticationIT {
         assertEquals("UP", body(health).path("status").asText());
         problem(request("GET", "/missing", null, null, null, null, null, false), 404, "NOT_FOUND");
     }
+
+    // Checkpoint 3A: real HTTP and PostgreSQL, with unique disposable two-hospital fixtures.
+    private UUID directoryHospital(boolean active) {
+        UUID id = UUID.randomUUID();
+        owner.update("INSERT INTO medqueue.hospital(id,name,zone_id,active) VALUES (?,?,'Asia/Kolkata',?)",
+                id, "Directory " + id, active);
+        return id;
+    }
+
+    private Fixture directoryAccount(String kind, boolean active) {
+        UUID id = UUID.randomUUID();
+        String email = id + "@example.test", password = UUID.randomUUID().toString();
+        owner.update("INSERT INTO medqueue.account(id,email,display_name,kind,password_hash,active) VALUES (?,?,?,?,?,?)",
+                id, email, "Staff " + id, kind, encoder.encode(password), active);
+        return new Fixture(id, email, password);
+    }
+
+    private void directoryGrant(UUID hospital, Fixture fixture, String role, boolean active) {
+        owner.update("INSERT INTO medqueue.membership(hospital_id,user_id,role,active) VALUES (?,?,?,?)",
+                hospital, fixture.id(), role, active);
+    }
+
+    private HttpResponse<String> roster(String cookie, UUID hospital, String query) throws Exception {
+        return request("GET", "/hospitals/" + hospital + "/staff" + query, cookie, null, null, null, null, false);
+    }
+
+    @Test void publicDirectoryOnlyExposesActiveHospitalsAndStableBoundedPages() throws Exception {
+        UUID first = directoryHospital(true), second = directoryHospital(true), hidden = directoryHospital(false);
+        var response = request("GET", "/hospitals?size=100", null, null, null, null, null, false);
+        assertEquals(200, response.statusCode());
+        var page = body(response);
+        assertEquals(0, page.path("page").asInt());
+        assertEquals(100, page.path("size").asInt());
+        assertEquals(owner.queryForObject("SELECT count(*) FROM medqueue.hospital WHERE active", Long.class).longValue(),
+                page.path("total").asLong());
+        var ids = new java.util.HashSet<String>();
+        for (int i = 0; i < page.path("items").size(); i++) {
+            JsonNode hospital = page.path("items").get(i);
+            assertEquals(3, hospital.size());
+            assertTrue(hospital.has("id") && hospital.has("name") && hospital.has("zoneId"));
+            ids.add(hospital.path("id").asText());
+        }
+        assertTrue(ids.contains(first.toString()) && ids.contains(second.toString()));
+        assertFalse(ids.contains(hidden.toString()));
+        var one = body(request("GET", "/hospitals?size=1&page=0", null, null, null, null, null, false));
+        var two = body(request("GET", "/hospitals?size=1&page=1", null, null, null, null, null, false));
+        assertEquals(page.path("items").get(0), one.path("items").get(0));
+        assertEquals(page.path("items").get(1), two.path("items").get(0));
+        var empty = body(request("GET", "/hospitals?page=2147483647&size=100", null, null, null, null, null, false));
+        assertEquals(0, empty.path("items").size());
+        assertEquals(page.path("total"), empty.path("total"));
+        for (String query : java.util.List.of("?size=101", "?page=-1", "?size=0", "?size=1&size=2", "?sort=email")) {
+            problem(request("GET", "/hospitals" + query, null, null, null, null, null, false), 400, "VALIDATION_FAILED");
+        }
+    }
+
+    @Test void staffRosterRequiresExactLocalAdminGrantNotPlatformOrClinicalRole() throws Exception {
+        UUID first = directoryHospital(true), second = directoryHospital(true);
+        Fixture admin = directoryAccount("STAFF", true), doctor = directoryAccount("STAFF", true);
+        directoryGrant(first, admin, "HOSPITAL_ADMIN", true);
+        directoryGrant(second, admin, "DOCTOR", true);
+        directoryGrant(first, doctor, "DOCTOR", true);
+        problem(roster(null, first, ""), 401, "AUTH_REQUIRED");
+        String local = authenticated(admin);
+        assertEquals(200, roster(local, first, "").statusCode());
+        problem(roster(local, second, ""), 404, "NOT_FOUND");
+        var forged = HttpRequest.newBuilder(URI.create(base + API + "/hospitals/" + second + "/staff"))
+                .timeout(Duration.ofSeconds(20)).header("Cookie", local).header("X-Hospital-Id", first.toString())
+                .header("X-Role", "HOSPITAL_ADMIN").GET().build();
+        problem(http.send(forged, HttpResponse.BodyHandlers.ofString()), 404, "NOT_FOUND");
+        problem(roster(local, UUID.randomUUID(), ""), 404, "NOT_FOUND");
+        problem(roster(authenticated(doctor), first, ""), 403, "FORBIDDEN");
+        problem(roster(authenticated(directoryAccount("PATIENT", true)), first, ""), 403, "FORBIDDEN");
+        problem(roster(authenticated(directoryAccount("SUPER_ADMIN", true)), first, ""), 403, "FORBIDDEN");
+        problem(roster(local, first, "?role=SUPER_ADMIN"), 400, "VALIDATION_FAILED");
+        problem(roster(local, first, "?hospitalId=" + second), 400, "VALIDATION_FAILED");
+        problem(request("GET", "/hospitals/not-a-uuid/staff", local, null, null, null, null, false), 400, "VALIDATION_FAILED");
+        Session fresh = csrf(local);
+        // Staff POST is now implemented; malformed commands still fail, and future routes remain closed.
+        problem(request("POST", "/hospitals/" + first + "/staff", local, ORIGIN, fresh.header(), fresh.token(),
+                "{}", false), 400, "VALIDATION_FAILED");
+        problem(request("POST", "/hospitals/" + first + "/departments", local, ORIGIN, fresh.header(), fresh.token(),
+                "{}", false), 404, "NOT_FOUND");
+    }
+
+    @Test void staffRosterProjectsOnlyLocalMembershipsIncludingInactiveState() throws Exception {
+        UUID first = directoryHospital(true), second = directoryHospital(true);
+        Fixture admin = directoryAccount("STAFF", true), shared = directoryAccount("STAFF", true),
+                inactive = directoryAccount("STAFF", false), foreign = directoryAccount("STAFF", true);
+        directoryGrant(first, admin, "HOSPITAL_ADMIN", true);
+        directoryGrant(first, shared, "DOCTOR", true);
+        directoryGrant(first, shared, "RECEPTIONIST", false);
+        directoryGrant(first, inactive, "DOCTOR", true);
+        directoryGrant(second, shared, "CLINICAL_STAFF", true);
+        directoryGrant(second, foreign, "DOCTOR", true);
+        String cookie = authenticated(admin);
+        var response = roster(cookie, first, "");
+        assertEquals(200, response.statusCode());
+        var page = body(response);
+        assertEquals(4, page.path("total").asInt());
+        assertEquals(4, page.path("items").size());
+        var roles = new java.util.HashSet<String>();
+        for (int i = 0; i < page.path("items").size(); i++) {
+            JsonNode member = page.path("items").get(i);
+            assertEquals(4, member.size());
+            assertTrue(member.has("userId") && member.has("displayName") && member.has("role") && member.has("active"));
+            assertNotEquals(foreign.id().toString(), member.path("userId").asText());
+            assertNotEquals("CLINICAL_STAFF", member.path("role").asText());
+            if (member.path("userId").asText().equals(shared.id().toString())) {
+                roles.add(member.path("role").asText());
+                assertEquals("DOCTOR".equals(member.path("role").asText()), member.path("active").asBoolean());
+            }
+            if (member.path("userId").asText().equals(inactive.id().toString())) assertFalse(member.path("active").asBoolean());
+        }
+        assertEquals(java.util.Set.of("DOCTOR", "RECEPTIONIST"), roles);
+        assertFalse(response.body().contains(shared.email()));
+        var filtered = body(roster(cookie, first, "?role=DOCTOR&size=1"));
+        assertEquals(2, filtered.path("total").asInt());
+        assertEquals(1, filtered.path("items").size());
+        assertEquals("DOCTOR", filtered.path("items").get(0).path("role").asText());
+    }
+
+    @Test void revocationAndInactiveHospitalRejectExistingRosterSession() throws Exception {
+        UUID first = directoryHospital(true), second = directoryHospital(true);
+        Fixture admin = directoryAccount("STAFF", true);
+        directoryGrant(first, admin, "HOSPITAL_ADMIN", true);
+        directoryGrant(second, admin, "HOSPITAL_ADMIN", true);
+        String cookie = authenticated(admin);
+        assertEquals(200, roster(cookie, first, "").statusCode());
+        owner.update("UPDATE medqueue.membership SET active=false WHERE hospital_id=? AND user_id=? AND role='HOSPITAL_ADMIN'",
+                first, admin.id());
+        problem(roster(cookie, first, ""), 401, "AUTH_REQUIRED");
+        String fresh = authenticated(admin);
+        problem(roster(fresh, first, ""), 404, "NOT_FOUND");
+        assertEquals(200, roster(fresh, second, "").statusCode());
+        owner.update("UPDATE medqueue.hospital SET active=false WHERE id=?", second);
+        problem(roster(fresh, second, ""), 401, "AUTH_REQUIRED");
+        problem(roster(authenticated(admin), second, ""), 403, "FORBIDDEN");
+    }
+
+    @Test void directoryMigrationAddsOnlySelectOnNarrowViews() {
+        for (String view : java.util.List.of("hospital_directory", "hospital_staff_roster")) {
+            assertTrue(owner.queryForObject("SELECT has_table_privilege('medqueue_app', ?, 'SELECT')", Boolean.class, "medqueue." + view));
+            for (String privilege : java.util.List.of("INSERT", "UPDATE", "DELETE")) {
+                assertFalse(owner.queryForObject("SELECT has_table_privilege('medqueue_app', ?, ?)", Boolean.class, "medqueue." + view, privilege));
+            }
+        }
+        for (String table : java.util.List.of("hospital", "membership")) {
+            for (String privilege : java.util.List.of("SELECT", "INSERT", "UPDATE", "DELETE")) {
+                assertFalse(owner.queryForObject("SELECT has_table_privilege('medqueue_app', ?, ?)", Boolean.class, "medqueue." + table, privilege));
+            }
+        }
+    }
+
+    private String registrationBody(String email, String name, String password) {
+        return json.writeValueAsString(Map.of("email", email, "displayName", name, "password", password));
+    }
+
+    private HttpResponse<String> register(Session session, String email, String name, String password) throws Exception {
+        return request("POST", "/auth/register", session.cookie(), ORIGIN, session.header(), session.token(),
+                registrationBody(email, name, password), false);
+    }
+
+    private HttpResponse<String> patchProfile(Session session, String payload) throws Exception {
+        return request("PATCH", "/me", session.cookie(), ORIGIN, session.header(), session.token(), payload, false);
+    }
+
+    private long accountCount(String email) {
+        return owner.queryForObject("SELECT count(*) FROM medqueue.account WHERE email=?", Long.class, email);
+    }
+
+    private long identityAuditCount(UUID id, String action) {
+        return owner.queryForObject("SELECT count(*) FROM medqueue.audit_event WHERE actor_id=? AND action=? AND resource_id=?",
+                Long.class, id, action, id.toString());
+    }
+
+    @Test void patientRegistrationCreatesOnlyPatientAndRequiresSeparateLogin() throws Exception {
+        String email = UUID.randomUUID() + "@example.test", password = " " + UUID.randomUUID() + " ";
+        Session pre = csrf(null);
+        var response = register(pre, " " + email.toUpperCase(Locale.ROOT) + " ", " Synthetic Patient ", password);
+        assertEquals(201, response.statusCode());
+        assertEquals("/api/v1/me", response.headers().firstValue("Location").orElseThrow());
+        assertTrue(response.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+        var profile = body(response);
+        assertEquals(2, profile.size());
+        assertEquals("Synthetic Patient", profile.path("displayName").asText());
+        UUID id = UUID.fromString(profile.path("id").asText());
+        assertEquals("PATIENT", owner.queryForObject("SELECT kind FROM medqueue.account WHERE id=?", String.class, id));
+        assertEquals(0L, owner.queryForObject("SELECT count(*) FROM medqueue.membership WHERE user_id=?", Long.class, id));
+        assertTrue(encoder.matches(password, owner.queryForObject("SELECT password_hash FROM medqueue.account WHERE id=?", String.class, id)));
+        assertEquals(1L, identityAuditCount(id, "REGISTER_PATIENT"));
+        problem(me(pre.cookie(), false), 401, "AUTH_REQUIRED");
+        problem(register(pre, email, "Duplicate", password), 409, "ACCOUNT_UNAVAILABLE");
+        assertEquals(1L, accountCount(email));
+        assertEquals(1L, identityAuditCount(id, "REGISTER_PATIENT"));
+        problem(login(pre, email, password.strip()), 401, "BAD_CREDENTIALS");
+        var loggedIn = login(pre, email, password);
+        assertEquals(200, loggedIn.statusCode());
+        assertEquals(id.toString(), body(loggedIn).path("id").asText());
+        assertEquals("PATIENT", body(loggedIn).path("kind").asText());
+        assertNotEquals(pre.cookie(), cookie(loggedIn));
+        Session signedIn = csrf(cookie(loggedIn));
+        var another = register(signedIn, UUID.randomUUID() + "@example.test", "Another patient", password);
+        assertEquals(201, another.statusCode());
+        assertNotEquals(id.toString(), body(another).path("id").asText());
+        assertEquals(id.toString(), body(me(signedIn.cookie(), false)).path("id").asText());
+    }
+
+    @Test void registrationRejectsPrivilegeInjectionMalformedBodiesAndMissingSecurityHeaders() throws Exception {
+        String email = UUID.randomUUID() + "@example.test", password = UUID.randomUUID().toString();
+        String payload = registrationBody(email, "Synthetic Patient", password);
+        Session pre = csrf(null);
+        problem(request("POST", "/auth/register", pre.cookie(), null, pre.header(), pre.token(), payload, false), 403, "FORBIDDEN");
+        problem(request("POST", "/auth/register", pre.cookie(), "https://foreign.example", pre.header(), pre.token(), payload, false), 403, "FORBIDDEN");
+        problem(request("POST", "/auth/register", pre.cookie(), ORIGIN, null, null, payload, false), 403, "CSRF_INVALID");
+        for (String field : java.util.List.of("kind", "role", "active", "hospitalId", "id", "memberships")) {
+            String injected = payload.substring(0, payload.length() - 1) + ",\"" + field + "\":\"SUPER_ADMIN\"}";
+            problem(request("POST", "/auth/register", pre.cookie(), ORIGIN, pre.header(), pre.token(), injected, false), 400, "VALIDATION_FAILED");
+        }
+        for (String invalid : java.util.List.of("{}", "[]", "null", payload + "{}",
+                payload.substring(0, payload.length() - 1) + ",\"email\":\"other@example.test\"}",
+                registrationBody(email, " ", password), registrationBody(email, "Name", "short"),
+                registrationBody("invalid", "Name", password), "x".repeat(4097))) {
+            problem(request("POST", "/auth/register", pre.cookie(), ORIGIN, pre.header(), pre.token(), invalid, false), 400, "VALIDATION_FAILED");
+        }
+        problem(request("POST", "/auth/register?role=PATIENT", pre.cookie(), ORIGIN, pre.header(), pre.token(), payload, false), 400, "VALIDATION_FAILED");
+        var wrongType = HttpRequest.newBuilder(URI.create(base + API + "/auth/register"))
+                .header("Cookie", pre.cookie()).header("Origin", ORIGIN).header(pre.header(), pre.token())
+                .header("Content-Type", "text/plain").POST(HttpRequest.BodyPublishers.ofString(payload)).build();
+        problem(http.send(wrongType, HttpResponse.BodyHandlers.ofString()), 415, "UNSUPPORTED_MEDIA_TYPE");
+        assertEquals(0L, accountCount(email));
+    }
+
+    @Test void concurrentRegistrationHasOneWinnerAndNeverClaimsExistingAccounts() throws Exception {
+        String email = UUID.randomUUID() + "@example.test", password = UUID.randomUUID().toString();
+        Session first = csrf(null), second = csrf(null);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var gate = new java.util.concurrent.CountDownLatch(1);
+            var a = pool.submit(() -> { gate.await(); return register(first, email, "First", password); });
+            var b = pool.submit(() -> { gate.await(); return register(second, email.toUpperCase(Locale.ROOT), "Second", password); });
+            gate.countDown();
+            var r1 = a.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            var r2 = b.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(java.util.List.of(201, 409), java.util.stream.Stream.of(r1.statusCode(), r2.statusCode()).sorted().toList());
+            problem(r1.statusCode() == 409 ? r1 : r2, 409, "ACCOUNT_UNAVAILABLE");
+        }
+        assertEquals(1L, accountCount(email));
+        UUID winner = owner.queryForObject("SELECT id FROM medqueue.account WHERE email=?", UUID.class, email);
+        assertEquals(1L, identityAuditCount(winner, "REGISTER_PATIENT"));
+        for (String kind : java.util.List.of("STAFF", "SUPER_ADMIN")) {
+            Fixture privileged = directoryAccount(kind, false);
+            String originalHash = owner.queryForObject("SELECT password_hash FROM medqueue.account WHERE id=?", String.class, privileged.id());
+            problem(register(first, privileged.email(), "Claim", password), 409, "ACCOUNT_UNAVAILABLE");
+            assertEquals(kind, owner.queryForObject("SELECT kind FROM medqueue.account WHERE id=?", String.class, privileged.id()));
+            assertTrue(originalHash.equals(owner.queryForObject("SELECT password_hash FROM medqueue.account WHERE id=?", String.class, privileged.id())),
+                    "Registration must not overwrite existing credentials.");
+        }
+        String walkIn = UUID.randomUUID() + "@example.test";
+        owner.update("INSERT INTO medqueue.account(email,display_name,kind) VALUES (?, 'Walk-in', 'PATIENT')", walkIn);
+        problem(register(first, walkIn, "Claim", password), 409, "ACCOUNT_UNAVAILABLE");
+        assertNull(owner.queryForObject("SELECT password_hash FROM medqueue.account WHERE email=?", String.class, walkIn));
+    }
+
+    @Test void registrationThrottleIsBoundedAndSeparateFromLogin() throws Exception {
+        Fixture existing = directoryAccount("PATIENT", true);
+        Session pre = csrf(null);
+        for (int i = 0; i < 5; i++) problem(register(pre, existing.email(), "Attempt", existing.password()), 409, "ACCOUNT_UNAVAILABLE");
+        var limited = register(pre, existing.email(), "Attempt", existing.password());
+        problem(limited, 429, "RATE_LIMITED");
+        assertEquals("60", limited.headers().firstValue("Retry-After").orElseThrow());
+        // Every structurally valid attempt charges the socket-peer budget, even blocked emails.
+        for (int i = 0; i < 24; i++) problem(register(pre, existing.email(), "Attempt", existing.password()), 429, "RATE_LIMITED");
+        String different = UUID.randomUUID() + "@example.test";
+        problem(register(pre, different, "Other", existing.password()), 429, "RATE_LIMITED");
+        assertEquals(0L, accountCount(different));
+        assertEquals(200, login(pre, existing.email(), existing.password()).statusCode());
+        TIME.updateAndGet(t -> t.plusSeconds(60));
+        problem(register(csrf(null), existing.email(), "Attempt", existing.password()), 409, "ACCOUNT_UNAVAILABLE");
+    }
+
+    @Test void allAccountKindsCanEditOnlyOwnDisplayNameAndRetriesAreNoOps() throws Exception {
+        Fixture other = directoryAccount("PATIENT", true);
+        String original = owner.queryForObject("SELECT display_name FROM medqueue.account WHERE id=?", String.class, other.id());
+        problem(patchProfile(csrf(null), "{\"displayName\":\"Anonymous\"}"), 401, "AUTH_REQUIRED");
+        for (String kind : java.util.List.of("PATIENT", "STAFF", "SUPER_ADMIN")) {
+            Fixture actor = directoryAccount(kind, true);
+            if (kind.equals("STAFF")) directoryGrant(directoryHospital(true), actor, "DOCTOR", true);
+            Session session = csrf(authenticated(actor));
+            String payload = "{\"displayName\":\" New display name \"}";
+            problem(request("PATCH", "/me", session.cookie(), ORIGIN, null, null, payload, false), 403, "CSRF_INVALID");
+            problem(request("PATCH", "/me", session.cookie(), null, session.header(), session.token(), payload, false), 403, "FORBIDDEN");
+            for (String extra : java.util.List.of("id", "email", "kind", "active", "password", "memberships", "role")) {
+                problem(patchProfile(session, "{\"displayName\":\"Changed\",\"" + extra + "\":\"" + other.id() + "\"}"), 400, "VALIDATION_FAILED");
+            }
+            problem(patchProfile(session, "{\"displayName\":\" \"}"), 400, "VALIDATION_FAILED");
+            problem(request("PATCH", "/me?id=" + other.id(), session.cookie(), ORIGIN, session.header(), session.token(), payload, false), 400, "VALIDATION_FAILED");
+            problem(patchProfile(session, "{\"displayName\":\"First\",\"displayName\":\"Second\"}"), 400, "VALIDATION_FAILED");
+            var forged = HttpRequest.newBuilder(URI.create(base + API + "/me")).timeout(Duration.ofSeconds(20))
+                    .header("Cookie", session.cookie()).header("Origin", ORIGIN).header(session.header(), session.token())
+                    .header("Content-Type", "application/json").header("X-User-Id", other.id().toString())
+                    .header("X-Role", "SUPER_ADMIN").method("PATCH", HttpRequest.BodyPublishers.ofString(payload)).build();
+            var result = http.send(forged, HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, result.statusCode());
+            assertTrue(result.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            var self = body(result);
+            assertEquals(5, self.size());
+            assertEquals(actor.id().toString(), self.path("id").asText());
+            assertEquals(actor.email(), self.path("email").asText());
+            assertEquals(kind, self.path("kind").asText());
+            assertEquals(kind.equals("STAFF") ? 1 : 0, self.path("memberships").size());
+            assertEquals("New display name", self.path("displayName").asText());
+            assertEquals(self, body(me(session.cookie(), false)));
+            assertEquals(200, patchProfile(session, payload).statusCode());
+            assertEquals(1L, identityAuditCount(actor.id(), "UPDATE_OWN_PROFILE"));
+            assertEquals(original, owner.queryForObject("SELECT display_name FROM medqueue.account WHERE id=?", String.class, other.id()));
+        }
+    }
+
+    @Test void concurrentSameValueProfileEditsAreSerializedAndAuditedOnce() throws Exception {
+        Fixture actor = directoryAccount("PATIENT", true);
+        Session first = csrf(authenticated(actor)), second = csrf(authenticated(actor));
+        String payload = "{\"displayName\":\"Same requested name\"}";
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var gate = new java.util.concurrent.CountDownLatch(1);
+            var a = pool.submit(() -> { gate.await(); return patchProfile(first, payload); });
+            var b = pool.submit(() -> { gate.await(); return patchProfile(second, payload); });
+            gate.countDown();
+            assertEquals(200, a.get(30, java.util.concurrent.TimeUnit.SECONDS).statusCode());
+            assertEquals(200, b.get(30, java.util.concurrent.TimeUnit.SECONDS).statusCode());
+        }
+        assertEquals("Same requested name", owner.queryForObject("SELECT display_name FROM medqueue.account WHERE id=?", String.class, actor.id()));
+        assertEquals(1L, identityAuditCount(actor.id(), "UPDATE_OWN_PROFILE"));
+    }
+
+    @Test void identityMutationsRollBackWhenAuditFailsAndDisabledAccountCannotEdit() throws Exception {
+        String email = UUID.randomUUID() + "@example.test", password = UUID.randomUUID().toString();
+        Fixture actor = directoryAccount("PATIENT", true);
+        Session profileSession = csrf(authenticated(actor)), registrationSession = csrf(null);
+        String original = owner.queryForObject("SELECT display_name FROM medqueue.account WHERE id=?", String.class, actor.id());
+        owner.execute("REVOKE INSERT ON medqueue.audit_event FROM medqueue_app");
+        try {
+            problem(register(registrationSession, email, "No audit", password), 503, "TEMPORARILY_UNAVAILABLE");
+            assertEquals(0L, accountCount(email));
+            problem(patchProfile(profileSession, "{\"displayName\":\"No audit\"}"), 503, "TEMPORARILY_UNAVAILABLE");
+            assertEquals(original, owner.queryForObject("SELECT display_name FROM medqueue.account WHERE id=?", String.class, actor.id()));
+            assertEquals(0L, identityAuditCount(actor.id(), "UPDATE_OWN_PROFILE"));
+        } finally { owner.execute("GRANT INSERT ON medqueue.audit_event TO medqueue_app"); }
+        assertEquals(201, register(registrationSession, email, "Retry", password).statusCode());
+        assertEquals(200, patchProfile(profileSession, "{\"displayName\":\"Retry\"}").statusCode());
+        assertEquals(1L, identityAuditCount(actor.id(), "UPDATE_OWN_PROFILE"));
+        owner.update("UPDATE medqueue.account SET active=false WHERE id=?", actor.id());
+        problem(patchProfile(profileSession, "{\"displayName\":\"Disabled\"}"), 401, "AUTH_REQUIRED");
+        assertEquals("Retry", owner.queryForObject("SELECT display_name FROM medqueue.account WHERE id=?", String.class, actor.id()));
+    }
+
+    @Test void profileMigrationOnlyAddsDisplayNameUpdateAndPreservesAuditShape() {
+        assertTrue(owner.queryForObject("SELECT has_column_privilege('medqueue_app','medqueue.account','display_name','UPDATE')", Boolean.class));
+        assertFalse(owner.queryForObject("SELECT has_table_privilege('medqueue_app','medqueue.account','UPDATE')", Boolean.class));
+        for (String column : java.util.List.of("id", "email", "kind", "active", "password_hash", "created_at")) {
+            assertFalse(owner.queryForObject("SELECT has_column_privilege('medqueue_app','medqueue.account',?,'UPDATE')", Boolean.class, column));
+        }
+        for (String privilege : java.util.List.of("SELECT", "UPDATE", "DELETE")) {
+            assertFalse(owner.queryForObject("SELECT has_table_privilege('medqueue_app','medqueue.audit_event',?)", Boolean.class, privilege));
+        }
+        Fixture patient = directoryAccount("PATIENT", true);
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> owner.update("""
+                INSERT INTO medqueue.audit_event(actor_id,actor_role,action,resource_type,resource_id,after_code,correlation_id)
+                VALUES (?,'PATIENT','BOOTSTRAP_ADMIN','ACCOUNT',?,'SUPER_ADMIN',?)
+                """, patient.id(), patient.id().toString(), UUID.randomUUID()));
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> owner.update("""
+                INSERT INTO medqueue.audit_event(actor_id,actor_role,action,resource_type,resource_id,after_code,correlation_id)
+                VALUES (?,'PATIENT','UPDATE_OWN_PROFILE','ACCOUNT',?,'DISPLAY_NAME_CHANGED',?)
+                """, patient.id(), UUID.randomUUID().toString(), UUID.randomUUID()));
+    }
+
+    // Checkpoint 3C: provisioning commands, scope, transactional invariants and authorization epochs.
+    private HttpResponse<String> provision(Session session, String method, String path, String payload) throws Exception {
+        return request(method, path, session.cookie(), ORIGIN, session.header(), session.token(), payload, false);
+    }
+
+    private String hospitalBody(String name, String zone) {
+        return json.writeValueAsString(Map.of("name", name, "zoneId", zone));
+    }
+
+    private String existingGrant(UUID user, String role) {
+        return role == null ? json.writeValueAsString(Map.of("staffUserId", user.toString()))
+                : json.writeValueAsString(Map.of("staffUserId", user.toString(), "role", role));
+    }
+
+    private String newStaffBody(String email, String name, String password, String role) {
+        var fields = new java.util.HashMap<String, String>();
+        fields.put("email", email); fields.put("displayName", name); fields.put("initialPassword", password);
+        if (role != null) fields.put("role", role);
+        return json.writeValueAsString(fields);
+    }
+
+    private String platformAdmins(UUID hospital) { return "/platform/hospitals/" + hospital + "/admins"; }
+    private String localStaff(UUID hospital) { return "/hospitals/" + hospital + "/staff"; }
+    private String staffRole(UUID hospital, UUID user, String role) { return localStaff(hospital) + "/" + user + "/roles/" + role; }
+
+    private long provisioningAuditCount(UUID hospital, String action) {
+        return owner.queryForObject("SELECT count(*) FROM medqueue.audit_event WHERE hospital_id=? AND action=?", Long.class, hospital, action);
+    }
+
+    private long version(UUID id) {
+        return owner.queryForObject("SELECT authorization_version FROM medqueue.account WHERE id=?", Long.class, id);
+    }
+
+    @Test void platformHospitalCreateRenameAndActivationAreValidatedAndAudited() throws Exception {
+        Fixture platform = directoryAccount("SUPER_ADMIN", true);
+        Session session = csrf(authenticated(platform));
+        String name = "Provisioned " + UUID.randomUUID();
+        var created = provision(session, "POST", "/platform/hospitals", hospitalBody(" " + name + " ", "Asia/Kolkata"));
+        assertEquals(201, created.statusCode());
+        JsonNode hospital = body(created);
+        UUID id = UUID.fromString(hospital.path("id").asText());
+        assertEquals(4, hospital.size());
+        assertEquals(name, hospital.path("name").asText());
+        assertEquals("Asia/Kolkata", hospital.path("zoneId").asText());
+        assertTrue(hospital.path("active").asBoolean());
+        assertEquals("/api/v1/platform/hospitals/" + id, created.headers().firstValue("Location").orElseThrow());
+        assertTrue(created.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+        assertEquals(1L, provisioningAuditCount(id, "CREATE_HOSPITAL"));
+        problem(provision(session, "POST", "/platform/hospitals", hospitalBody(name.toUpperCase(Locale.ROOT), "Asia/Kolkata")), 409, "NAME_IN_USE");
+        problem(provision(session, "POST", "/platform/hospitals", hospitalBody("Invalid", "+05:30")), 400, "VALIDATION_FAILED");
+        String path = "/platform/hospitals/" + id;
+        String renamed = "Renamed " + UUID.randomUUID();
+        String rename = json.writeValueAsString(Map.of("name", renamed));
+        assertEquals(renamed, body(provision(session, "PATCH", path, rename)).path("name").asText());
+        assertEquals(200, provision(session, "PATCH", path, rename).statusCode());
+        assertEquals(1L, provisioningAuditCount(id, "RENAME_HOSPITAL"));
+        UUID other = directoryHospital(true);
+        String otherName = owner.queryForObject("SELECT name FROM medqueue.hospital WHERE id=?", String.class, other);
+        problem(provision(session, "PATCH", path, json.writeValueAsString(Map.of("name", otherName))), 409, "NAME_IN_USE");
+        for (String invalid : java.util.List.of("{\"zoneId\":\"UTC\"}", "{\"active\":\"false\"}", "{\"name\":\"x\",\"active\":false}")) {
+            problem(provision(session, "PATCH", path, invalid), 400, "VALIDATION_FAILED");
+        }
+        assertFalse(body(provision(session, "PATCH", path, "{\"active\":false}")).path("active").asBoolean());
+        assertEquals(0L, owner.queryForObject("SELECT count(*) FROM medqueue.hospital_directory WHERE id=?", Long.class, id));
+        assertEquals(200, provision(session, "PATCH", path, "{\"active\":false}").statusCode());
+        assertTrue(body(provision(session, "PATCH", path, "{\"active\":true}")).path("active").asBoolean());
+        assertEquals(2L, provisioningAuditCount(id, "SET_HOSPITAL_ACTIVE"));
+        assertEquals("Asia/Kolkata", owner.queryForObject("SELECT zone_id FROM medqueue.hospital WHERE id=?", String.class, id));
+        problem(provision(session, "PATCH", "/platform/hospitals/" + UUID.randomUUID(), rename), 404, "NOT_FOUND");
+    }
+
+    @Test void provisioningRejectsAnonymousForeignRolesOriginCsrfAndForgedScope() throws Exception {
+        UUID first = directoryHospital(true), second = directoryHospital(true);
+        Fixture platform = directoryAccount("SUPER_ADMIN", true), local = directoryAccount("STAFF", true),
+                doctor = directoryAccount("STAFF", true), target = directoryAccount("STAFF", true), patient = directoryAccount("PATIENT", true);
+        directoryGrant(first, local, "HOSPITAL_ADMIN", true);
+        directoryGrant(first, doctor, "DOCTOR", true);
+        String create = hospitalBody("Denied " + UUID.randomUUID(), "Asia/Kolkata");
+        String grant = existingGrant(target.id(), "DOCTOR");
+        Session anonymous = csrf(null), platformSession = csrf(authenticated(platform)), localSession = csrf(authenticated(local));
+        problem(provision(anonymous, "POST", "/platform/hospitals", create), 401, "AUTH_REQUIRED");
+        problem(provision(anonymous, "POST", localStaff(first), grant), 401, "AUTH_REQUIRED");
+        problem(request("POST", "/platform/hospitals", platformSession.cookie(), ORIGIN, null, null, create, false), 403, "CSRF_INVALID");
+        problem(request("POST", "/platform/hospitals", platformSession.cookie(), null, platformSession.header(), platformSession.token(), create, false), 403, "FORBIDDEN");
+        problem(provision(localSession, "POST", "/platform/hospitals", create), 403, "FORBIDDEN");
+        problem(provision(localSession, "POST", platformAdmins(first), existingGrant(target.id(), null)), 403, "FORBIDDEN");
+        problem(provision(platformSession, "POST", localStaff(first), grant), 403, "FORBIDDEN");
+        problem(provision(csrf(authenticated(doctor)), "POST", localStaff(first), grant), 403, "FORBIDDEN");
+        problem(provision(csrf(authenticated(patient)), "POST", localStaff(first), grant), 403, "FORBIDDEN");
+        problem(provision(localSession, "POST", localStaff(second), grant), 404, "NOT_FOUND");
+        problem(provision(localSession, "POST", localStaff(UUID.randomUUID()), grant), 404, "NOT_FOUND");
+        problem(provision(localSession, "DELETE", staffRole(second, target.id(), "DOCTOR"), null), 404, "NOT_FOUND");
+        var forged = HttpRequest.newBuilder(URI.create(base + API + localStaff(second))).timeout(Duration.ofSeconds(20))
+                .header("Cookie", localSession.cookie()).header("Origin", ORIGIN).header(localSession.header(), localSession.token())
+                .header("Content-Type", "application/json").header("X-Hospital-Id", first.toString()).header("X-Role", "SUPER_ADMIN")
+                .POST(HttpRequest.BodyPublishers.ofString(grant)).build();
+        problem(http.send(forged, HttpResponse.BodyHandlers.ofString()), 404, "NOT_FOUND");
+        assertEquals(0L, owner.queryForObject("SELECT count(*) FROM medqueue.membership WHERE user_id=?", Long.class, target.id()));
+        assertEquals(0L, provisioningAuditCount(first, "GRANT_ROLE"));
+        assertEquals(0L, provisioningAuditCount(second, "GRANT_ROLE"));
+    }
+
+    @Test void platformAndLocalProvisioningCreateAndReuseOnlyEligibleStaff() throws Exception {
+        UUID first = directoryHospital(true), second = directoryHospital(true);
+        Session platform = csrf(authenticated(directoryAccount("SUPER_ADMIN", true)));
+        String adminEmail = UUID.randomUUID() + "@example.test", adminPassword = " " + UUID.randomUUID() + " ";
+        var created = provision(platform, "POST", platformAdmins(first), newStaffBody(" " + adminEmail.toUpperCase(Locale.ROOT) + " ", " New admin ", adminPassword, null));
+        assertEquals(201, created.statusCode());
+        JsonNode adminGrant = body(created);
+        UUID admin = UUID.fromString(adminGrant.path("userId").asText());
+        assertEquals(4, adminGrant.size());
+        assertEquals(first.toString(), adminGrant.path("hospitalId").asText());
+        assertEquals("HOSPITAL_ADMIN", adminGrant.path("role").asText());
+        assertTrue(adminGrant.path("active").asBoolean());
+        assertFalse(created.body().contains(adminEmail));
+        assertFalse(created.body().contains(adminPassword));
+        assertEquals(platformAdmins(first).replace("/platform", "/api/v1/platform") + "/" + admin, created.headers().firstValue("Location").orElseThrow());
+        assertEquals("STAFF", owner.queryForObject("SELECT kind FROM medqueue.account WHERE id=?", String.class, admin));
+        assertTrue(encoder.matches(adminPassword, owner.queryForObject("SELECT password_hash FROM medqueue.account WHERE id=?", String.class, admin)));
+        assertEquals(1L, provisioningAuditCount(first, "CREATE_STAFF"));
+        assertEquals(1L, provisioningAuditCount(first, "GRANT_ROLE"));
+        assertEquals(1L, owner.queryForObject("SELECT count(DISTINCT correlation_id) FROM medqueue.audit_event WHERE hospital_id=?", Long.class, first));
+        Session local = csrf(authenticated(new Fixture(admin, adminEmail, adminPassword)));
+        Fixture existing = directoryAccount("STAFF", true);
+        directoryGrant(second, existing, "CLINICAL_STAFF", true);
+        var staff = provision(local, "POST", localStaff(first), existingGrant(existing.id(), "DOCTOR"));
+        assertEquals(201, staff.statusCode());
+        assertEquals(existing.id().toString(), body(staff).path("userId").asText());
+        assertEquals("/api/v1" + staffRole(first, existing.id(), "DOCTOR"), staff.headers().firstValue("Location").orElseThrow());
+        problem(provision(local, "POST", localStaff(first), existingGrant(existing.id(), "DOCTOR")), 409, "GRANT_EXISTS");
+        String doctorEmail = UUID.randomUUID() + "@example.test", password = UUID.randomUUID().toString();
+        var newDoctor = provision(local, "POST", localStaff(first), newStaffBody(doctorEmail, "New doctor", password, "DOCTOR"));
+        assertEquals(201, newDoctor.statusCode());
+        UUID doctor = UUID.fromString(body(newDoctor).path("userId").asText());
+        assertEquals("STAFF", owner.queryForObject("SELECT kind FROM medqueue.account WHERE id=?", String.class, doctor));
+        assertTrue(encoder.matches(password, owner.queryForObject("SELECT password_hash FROM medqueue.account WHERE id=?", String.class, doctor)));
+        assertEquals(2L, provisioningAuditCount(first, "CREATE_STAFF"));
+        assertEquals(3L, provisioningAuditCount(first, "GRANT_ROLE"));
+        assertEquals(1L, owner.queryForObject("SELECT count(*) FROM medqueue.membership WHERE hospital_id=? AND user_id=? AND role='CLINICAL_STAFF' AND active", Long.class, second, existing.id()));
+        assertEquals(200, roster(local.cookie(), first, "").statusCode());
+        assertEquals(200, me(authenticated(new Fixture(doctor, doctorEmail, password)), false).statusCode());
+    }
+
+    @Test void provisioningRejectsMixedFieldsInvalidRolesAndUnavailableAccounts() throws Exception {
+        UUID hospital = directoryHospital(true);
+        Fixture local = directoryAccount("STAFF", true), patient = directoryAccount("PATIENT", true),
+                inactive = directoryAccount("STAFF", false), privileged = directoryAccount("SUPER_ADMIN", true);
+        directoryGrant(hospital, local, "HOSPITAL_ADMIN", true);
+        Session session = csrf(authenticated(local)), platform = csrf(authenticated(privileged));
+        for (Fixture unavailable : java.util.List.of(patient, inactive, privileged)) {
+            problem(provision(session, "POST", localStaff(hospital), existingGrant(unavailable.id(), "DOCTOR")), 409, "ACCOUNT_UNAVAILABLE");
+            problem(provision(session, "POST", localStaff(hospital), newStaffBody(unavailable.email(), "No claim", unavailable.password(), "DOCTOR")), 409, "ACCOUNT_UNAVAILABLE");
+        }
+        problem(provision(session, "POST", localStaff(hospital), existingGrant(UUID.randomUUID(), "DOCTOR")), 409, "ACCOUNT_UNAVAILABLE");
+        problem(provision(session, "POST", localStaff(hospital), existingGrant(patient.id(), "HOSPITAL_ADMIN")), 400, "VALIDATION_FAILED");
+        problem(provision(session, "DELETE", staffRole(hospital, local.id(), "HOSPITAL_ADMIN"), null), 400, "VALIDATION_FAILED");
+        problem(provision(platform, "POST", platformAdmins(hospital), existingGrant(patient.id(), "DOCTOR")), 400, "VALIDATION_FAILED");
+        String valid = existingGrant(local.id(), "DOCTOR");
+        for (String field : java.util.List.of("kind", "email", "active", "hospitalId", "initialPassword")) {
+            String mixed = valid.substring(0, valid.length()-1) + ",\"" + field + "\":\"injected\"}";
+            problem(provision(session, "POST", localStaff(hospital), mixed), 400, "VALIDATION_FAILED");
+        }
+        problem(provision(session, "POST", localStaff(hospital) + "?role=DOCTOR", valid), 400, "VALIDATION_FAILED");
+        problem(provision(session, "POST", localStaff(hospital), "{\"role\":\"DOCTOR\",\"role\":\"RECEPTIONIST\",\"staffUserId\":\"" + local.id() + "\"}"), 400, "VALIDATION_FAILED");
+        problem(provision(session, "POST", localStaff(hospital), valid + "{}"), 400, "VALIDATION_FAILED");
+        problem(provision(session, "POST", localStaff(hospital), "x".repeat(4097)), 400, "VALIDATION_FAILED");
+        problem(provision(session, "DELETE", staffRole(hospital, local.id(), "DOCTOR"), "{}"), 400, "VALIDATION_FAILED");
+        assertEquals(0L, provisioningAuditCount(hospital, "GRANT_ROLE"));
+        assertEquals(1L, owner.queryForObject("SELECT count(*) FROM medqueue.membership WHERE hospital_id=?", Long.class, hospital));
+    }
+
+    @Test void revokeAndRegrantInvalidateEveryOldSessionWithoutRemovingOtherHospitalRoles() throws Exception {
+        UUID first = directoryHospital(true), second = directoryHospital(true);
+        Fixture local = directoryAccount("STAFF", true), doctor = directoryAccount("STAFF", true);
+        directoryGrant(first, local, "HOSPITAL_ADMIN", true);
+        directoryGrant(second, doctor, "CLINICAL_STAFF", true);
+        Session session = csrf(authenticated(local));
+        String grant = existingGrant(doctor.id(), "DOCTOR");
+        assertEquals(201, provision(session, "POST", localStaff(first), grant).statusCode());
+        String old1 = authenticated(doctor), old2 = authenticated(doctor);
+        long before = version(doctor.id());
+        String revoke = staffRole(first, doctor.id(), "DOCTOR");
+        assertEquals(204, provision(session, "DELETE", revoke, null).statusCode());
+        assertEquals(204, provision(session, "DELETE", revoke, null).statusCode());
+        assertEquals(before+1, version(doctor.id()));
+        assertEquals(1L, provisioningAuditCount(first, "REVOKE_ROLE"));
+        assertEquals(201, provision(session, "POST", localStaff(first), grant).statusCode());
+        assertEquals(before+2, version(doctor.id()));
+        // Do not touch either old cookie between revoke and regrant: the grant set is identical again.
+        problem(me(old1, false), 401, "AUTH_REQUIRED");
+        problem(me(old2, false), 401, "AUTH_REQUIRED");
+        var fresh = me(authenticated(doctor), false);
+        assertEquals(200, fresh.statusCode());
+        assertEquals(2, body(fresh).path("memberships").size());
+        assertEquals(1L, owner.queryForObject("SELECT count(*) FROM medqueue.membership WHERE hospital_id=? AND user_id=? AND role='CLINICAL_STAFF' AND active", Long.class, second, doctor.id()));
+        assertEquals(2L, provisioningAuditCount(first, "GRANT_ROLE"));
+    }
+
+    @Test void competingLastAdministratorRevocationsCannotRemoveBoth() throws Exception {
+        UUID hospital = directoryHospital(true);
+        Fixture first = directoryAccount("STAFF", true), second = directoryAccount("STAFF", true), platform = directoryAccount("SUPER_ADMIN", true);
+        directoryGrant(hospital, first, "HOSPITAL_ADMIN", true);
+        directoryGrant(hospital, second, "HOSPITAL_ADMIN", true);
+        Session a = csrf(authenticated(platform)), b = csrf(authenticated(platform));
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var gate = new java.util.concurrent.CountDownLatch(1);
+            var x = pool.submit(() -> { gate.await(); return provision(a, "DELETE", platformAdmins(hospital) + "/" + first.id(), null); });
+            var y = pool.submit(() -> { gate.await(); return provision(b, "DELETE", platformAdmins(hospital) + "/" + second.id(), null); });
+            gate.countDown();
+            var one = x.get(30, java.util.concurrent.TimeUnit.SECONDS); var two = y.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(java.util.Set.of(204,409), java.util.Set.of(one.statusCode(), two.statusCode()));
+            problem(one.statusCode() == 409 ? one : two, 409, "LAST_ADMIN");
+        }
+        assertEquals(1L, owner.queryForObject("SELECT count(*) FROM medqueue.membership WHERE hospital_id=? AND role='HOSPITAL_ADMIN' AND active", Long.class, hospital));
+        assertEquals(1L, provisioningAuditCount(hospital, "REVOKE_ROLE"));
+        UUID remaining = owner.queryForObject("SELECT user_id FROM medqueue.membership WHERE hospital_id=? AND role='HOSPITAL_ADMIN' AND active", UUID.class, hospital);
+        problem(provision(a, "DELETE", platformAdmins(hospital) + "/" + remaining, null), 409, "LAST_ADMIN");
+        assertEquals(1L, provisioningAuditCount(hospital, "REVOKE_ROLE"));
+    }
+
+    @Test void competingExistingStaffGrantsCreateOneMembershipAndAudit() throws Exception {
+        UUID hospital = directoryHospital(true);
+        Fixture local = directoryAccount("STAFF", true), target = directoryAccount("STAFF", true);
+        directoryGrant(hospital, local, "HOSPITAL_ADMIN", true);
+        Session a = csrf(authenticated(local)), b = csrf(authenticated(local));
+        long before = version(target.id());
+        String grant = existingGrant(target.id(), "RECEPTIONIST");
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var gate = new java.util.concurrent.CountDownLatch(1);
+            var x = pool.submit(() -> { gate.await(); return provision(a, "POST", localStaff(hospital), grant); });
+            var y = pool.submit(() -> { gate.await(); return provision(b, "POST", localStaff(hospital), grant); });
+            gate.countDown();
+            var one = x.get(30, java.util.concurrent.TimeUnit.SECONDS); var two = y.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(java.util.Set.of(201,409), java.util.Set.of(one.statusCode(), two.statusCode()));
+            problem(one.statusCode() == 409 ? one : two, 409, "GRANT_EXISTS");
+        }
+        assertEquals(1L, owner.queryForObject("SELECT count(*) FROM medqueue.membership WHERE hospital_id=? AND user_id=? AND role='RECEPTIONIST'", Long.class, hospital, target.id()));
+        assertEquals(before+1, version(target.id()));
+        assertEquals(1L, provisioningAuditCount(hospital, "GRANT_ROLE"));
+    }
+
+    @Test void competingNewStaffProvisioningDoesNotCreateDuplicateAccountOrAudit() throws Exception {
+        UUID first = directoryHospital(true), second = directoryHospital(true);
+        Fixture local = directoryAccount("STAFF", true);
+        directoryGrant(first, local, "HOSPITAL_ADMIN", true); directoryGrant(second, local, "HOSPITAL_ADMIN", true);
+        Session a = csrf(authenticated(local)), b = csrf(authenticated(local));
+        String email = UUID.randomUUID() + "@example.test", password = UUID.randomUUID().toString();
+        String grant = newStaffBody(email, "Concurrent staff", password, "DOCTOR");
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var gate = new java.util.concurrent.CountDownLatch(1);
+            var x = pool.submit(() -> { gate.await(); return provision(a, "POST", localStaff(first), grant); });
+            var y = pool.submit(() -> { gate.await(); return provision(b, "POST", localStaff(second), grant); });
+            gate.countDown();
+            var one = x.get(30, java.util.concurrent.TimeUnit.SECONDS); var two = y.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(java.util.Set.of(201,409), java.util.Set.of(one.statusCode(), two.statusCode()));
+            problem(one.statusCode() == 409 ? one : two, 409, "ACCOUNT_UNAVAILABLE");
+        }
+        assertEquals(1L, accountCount(email));
+        assertEquals(1L, owner.queryForObject("SELECT count(*) FROM medqueue.membership m JOIN medqueue.account a ON a.id=m.user_id WHERE a.email=?", Long.class, email));
+        assertEquals(1L, provisioningAuditCount(first, "GRANT_ROLE") + provisioningAuditCount(second, "GRANT_ROLE"));
+        assertEquals(1L, provisioningAuditCount(first, "CREATE_STAFF") + provisioningAuditCount(second, "CREATE_STAFF"));
+    }
+
+    @Test void provisioningAuditFailureRollsBackHospitalAccountGrantRevocationAndVersion() throws Exception {
+        UUID hospital = directoryHospital(true);
+        Fixture local = directoryAccount("STAFF", true), doctor = directoryAccount("STAFF", true), target = directoryAccount("STAFF", true);
+        directoryGrant(hospital, local, "HOSPITAL_ADMIN", true); directoryGrant(hospital, doctor, "DOCTOR", true);
+        Session session = csrf(authenticated(local)), platform = csrf(authenticated(directoryAccount("SUPER_ADMIN", true)));
+        String name = "Rollback " + UUID.randomUUID(), email = UUID.randomUUID() + "@example.test", password = UUID.randomUUID().toString();
+        long doctorVersion = version(doctor.id()), targetVersion = version(target.id()), localVersion = version(local.id());
+        owner.execute("REVOKE INSERT ON medqueue.audit_event FROM medqueue_app");
+        try {
+            problem(provision(platform, "POST", "/platform/hospitals", hospitalBody(name, "Asia/Kolkata")), 503, "TEMPORARILY_UNAVAILABLE");
+            problem(provision(platform, "PATCH", "/platform/hospitals/" + hospital, "{\"active\":false}"), 503, "TEMPORARILY_UNAVAILABLE");
+            problem(provision(session, "POST", localStaff(hospital), newStaffBody(email, "No audit", password, "DOCTOR")), 503, "TEMPORARILY_UNAVAILABLE");
+            problem(provision(session, "POST", localStaff(hospital), existingGrant(target.id(), "RECEPTIONIST")), 503, "TEMPORARILY_UNAVAILABLE");
+            problem(provision(session, "DELETE", staffRole(hospital, doctor.id(), "DOCTOR"), null), 503, "TEMPORARILY_UNAVAILABLE");
+            assertEquals(0L, owner.queryForObject("SELECT count(*) FROM medqueue.hospital WHERE name=?", Long.class, name));
+            assertTrue(owner.queryForObject("SELECT active FROM medqueue.hospital WHERE id=?", Boolean.class, hospital));
+            assertEquals(0L, accountCount(email));
+            assertEquals(0L, owner.queryForObject("SELECT count(*) FROM medqueue.membership WHERE hospital_id=? AND user_id=?", Long.class, hospital, target.id()));
+            assertTrue(owner.queryForObject("SELECT active FROM medqueue.membership WHERE hospital_id=? AND user_id=? AND role='DOCTOR'", Boolean.class, hospital, doctor.id()));
+            assertEquals(doctorVersion, version(doctor.id())); assertEquals(targetVersion, version(target.id())); assertEquals(localVersion, version(local.id()));
+            assertEquals(0L, owner.queryForObject("SELECT count(*) FROM medqueue.audit_event WHERE hospital_id=?", Long.class, hospital));
+        } finally { owner.execute("GRANT INSERT ON medqueue.audit_event TO medqueue_app"); }
+        assertEquals(201, provision(platform, "POST", "/platform/hospitals", hospitalBody(name, "Asia/Kolkata")).statusCode());
+        assertEquals(201, provision(session, "POST", localStaff(hospital), newStaffBody(email, "Retry", password, "DOCTOR")).statusCode());
+        assertEquals(204, provision(session, "DELETE", staffRole(hospital, doctor.id(), "DOCTOR"), null).statusCode());
+    }
+
+    @Test void hospitalDeactivateReactivateAndAccountToggleCannotResurrectOldCookies() throws Exception {
+        UUID hospital = directoryHospital(true);
+        Fixture local = directoryAccount("STAFF", true);
+        directoryGrant(hospital, local, "HOSPITAL_ADMIN", true);
+        Session platform = csrf(authenticated(directoryAccount("SUPER_ADMIN", true)));
+        String old = authenticated(local);
+        long before = version(local.id());
+        String path = "/platform/hospitals/" + hospital;
+        assertEquals(200, provision(platform, "PATCH", path, "{\"active\":false}").statusCode());
+        problem(provision(platform, "POST", platformAdmins(hospital), existingGrant(local.id(), null)), 404, "NOT_FOUND");
+        assertEquals(200, provision(platform, "PATCH", path, "{\"active\":true}").statusCode());
+        assertEquals(before+2, version(local.id()));
+        problem(roster(old, hospital, ""), 401, "AUTH_REQUIRED");
+        String fresh = authenticated(local);
+        assertEquals(200, roster(fresh, hospital, "").statusCode());
+        owner.update("UPDATE medqueue.account SET active=false WHERE id=?", local.id());
+        owner.update("UPDATE medqueue.account SET active=true WHERE id=?", local.id());
+        problem(me(fresh, false), 401, "AUTH_REQUIRED");
+        assertEquals(200, roster(authenticated(local), hospital, "").statusCode());
+    }
+
+    @Test void transactionalProvisioningRechecksStaleActorSnapshotEvenWhenGrantsMatchAgain() {
+        UUID hospital = directoryHospital(true);
+        Fixture local = directoryAccount("STAFF", true), target = directoryAccount("STAFF", true);
+        directoryGrant(hospital, local, "HOSPITAL_ADMIN", true);
+        var accounts = app.getBean(com.medqueue.identity.infrastructure.BrowserAccounts.class);
+        var snapshot = accounts.byId(local.id()).orElseThrow();
+        owner.update("UPDATE medqueue.membership SET active=false WHERE hospital_id=? AND user_id=? AND role='HOSPITAL_ADMIN'", hospital, local.id());
+        owner.update("UPDATE medqueue.membership SET active=true WHERE hospital_id=? AND user_id=? AND role='HOSPITAL_ADMIN'", hospital, local.id());
+        assertEquals(snapshot.memberships(), accounts.byId(local.id()).orElseThrow().memberships());
+        var commands = app.getBean(com.medqueue.identity.application.ProvisioningCommands.class);
+        var failure = assertThrows(com.medqueue.identity.application.ProvisioningCommands.Rejected.class, () -> commands.grant(snapshot, hospital,
+                com.medqueue.identity.application.TenantAccess.Role.DOCTOR,
+                new com.medqueue.identity.application.ProvisioningInput.StaffInput(target.id(), null, null, null)));
+        assertEquals("AUTH_REQUIRED", failure.code());
+        assertEquals(0L, provisioningAuditCount(hospital, "GRANT_ROLE"));
+        assertEquals(0L, owner.queryForObject("SELECT count(*) FROM medqueue.membership WHERE hospital_id=? AND user_id=?", Long.class, hospital, target.id()));
+    }
+
+    @Test void provisioningFunctionsDoNotGrantDirectTableWritesAndAuditRejectsWrongRole() {
+        for (String function : java.util.List.of("provision_hospital(uuid,uuid,boolean,text,text,boolean)", "provision_membership(uuid,uuid,uuid,text,boolean)")) {
+            assertTrue(owner.queryForObject("SELECT has_function_privilege('medqueue_app',?,'EXECUTE')", Boolean.class, "medqueue." + function));
+        }
+        for (String function : java.util.List.of("provisioning_actor(uuid,uuid,boolean)", "bump_account_authorization()", "bump_membership_authorization()", "bump_hospital_authorization()")) {
+            assertFalse(owner.queryForObject("SELECT has_function_privilege('medqueue_app',?,'EXECUTE')", Boolean.class, "medqueue." + function));
+        }
+        assertEquals(0L, owner.queryForObject("""
+                SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace,
+                    LATERAL aclexplode(p.proacl) a
+                WHERE n.nspname='medqueue' AND p.proname IN ('provision_hospital','provision_membership','provisioning_actor',
+                    'bump_account_authorization','bump_membership_authorization','bump_hospital_authorization')
+                    AND a.grantee=0 AND a.privilege_type='EXECUTE'
+                """, Long.class));
+        assertFalse(owner.queryForObject("SELECT has_column_privilege('medqueue_app','medqueue.account','authorization_version','UPDATE')", Boolean.class));
+        UUID hospital = directoryHospital(true);
+        Fixture patient = directoryAccount("PATIENT", true), staff = directoryAccount("STAFF", true), platform = directoryAccount("SUPER_ADMIN", true);
+        var runtime = new JdbcTemplate(new DriverManagerDataSource(db.getJdbcUrl(), "medqueue_app", runtimeSecret));
+        assertEquals("FORBIDDEN", runtime.queryForObject("SELECT medqueue.provision_membership(?,?,?,'HOSPITAL_ADMIN',false)", String.class, patient.id(), hospital, staff.id()));
+        assertEquals("FORBIDDEN", runtime.queryForObject("SELECT medqueue.provision_membership(?,?,?,'DOCTOR',false)", String.class, platform.id(), hospital, staff.id()));
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> owner.update("""
+                INSERT INTO medqueue.audit_event(actor_id,actor_role,hospital_id,action,resource_type,resource_id,after_code,correlation_id)
+                VALUES (?,'HOSPITAL_ADMIN',?,'GRANT_ROLE','MEMBERSHIP',?,'HOSPITAL_ADMIN',?)
+                """, staff.id(), hospital, patient.id().toString(), UUID.randomUUID()));
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> owner.update("""
+                INSERT INTO medqueue.audit_event(actor_id,actor_role,hospital_id,action,resource_type,resource_id,after_code,correlation_id)
+                VALUES (?,'SUPER_ADMIN',?,'CREATE_HOSPITAL','HOSPITAL',?,'ACTIVE',?)
+                """, platform.id(), hospital, UUID.randomUUID().toString(), UUID.randomUUID()));
+        assertEquals(0L, provisioningAuditCount(hospital, "GRANT_ROLE"));
+    }
+    private String accountPath(UUID id) { return "/platform/accounts/" + id; }
+    private long deactivationAudits(UUID id) {
+        return owner.queryForObject("SELECT count(*) FROM medqueue.audit_event WHERE action='DEACTIVATE_ACCOUNT' AND resource_id=?", Long.class, id.toString());
+    }
+    @Test void platformDeactivationIsIdempotentAndInvalidatesAllOldSessions() throws Exception {
+        Fixture target = directoryAccount("PATIENT", true);
+        Session platform = csrf(authenticated(directoryAccount("SUPER_ADMIN", true)));
+        String a = authenticated(target), b = authenticated(target);
+        long before = version(target.id());
+        var result = provision(platform, "PATCH", accountPath(target.id()), "{\"active\":false}");
+        assertEquals(200, result.statusCode());
+        assertEquals(target.id().toString(), body(result).path("id").asText());
+        assertFalse(body(result).path("active").asBoolean());
+        assertEquals(before+1, version(target.id()));
+        assertEquals(1L, deactivationAudits(target.id()));
+        assertEquals(200, provision(platform, "PATCH", accountPath(target.id()), "{\"active\":false}").statusCode());
+        assertEquals(before+1, version(target.id()));
+        assertEquals(1L, deactivationAudits(target.id()));
+        problem(me(a, false), 401, "AUTH_REQUIRED");
+        owner.update("UPDATE medqueue.account SET active=true WHERE id=?", target.id());
+        problem(me(b, false), 401, "AUTH_REQUIRED");
+        assertEquals(200, me(authenticated(target), false).statusCode());
+    }
+
+    @Test void deactivationRejectsSelfLockoutAndUnauthorizedOrMalformedRequests() throws Exception {
+        Fixture actor = directoryAccount("SUPER_ADMIN", true), target = directoryAccount("STAFF", true);
+        Session platform = csrf(authenticated(actor)), local = csrf(authenticated(target)), anonymous = csrf(null);
+        String payload = "{\"active\":false}";
+        problem(provision(platform, "PATCH", accountPath(actor.id()), payload), 409, "LAST_ADMIN");
+        problem(provision(local, "PATCH", accountPath(target.id()), payload), 403, "FORBIDDEN");
+        problem(provision(anonymous, "PATCH", accountPath(target.id()), payload), 401, "AUTH_REQUIRED");
+        problem(provision(platform, "PATCH", accountPath(UUID.randomUUID()), payload), 404, "NOT_FOUND");
+        for (String invalid : java.util.List.of("{\"active\":true}", "{\"active\":false,\"kind\":\"SUPER_ADMIN\"}", "{\"active\":\"false\"}"))
+            problem(provision(platform, "PATCH", accountPath(target.id()), invalid), 400, "VALIDATION_FAILED");
+        problem(request("PATCH", accountPath(target.id()), platform.cookie(), ORIGIN, null, null, payload, false), 403, "CSRF_INVALID");
+        assertTrue(owner.queryForObject("SELECT active FROM medqueue.account WHERE id=?", Boolean.class, target.id()));
+        assertEquals(0L, deactivationAudits(target.id()));
+    }
+
+    @Test void deactivationProtectsEveryHospitalIncludingInactiveOnes() throws Exception {
+        UUID first = directoryHospital(true), second = directoryHospital(false);
+        Fixture target = directoryAccount("STAFF", true), backup = directoryAccount("STAFF", true);
+        directoryGrant(first, target, "HOSPITAL_ADMIN", true);
+        directoryGrant(second, target, "HOSPITAL_ADMIN", true);
+        directoryGrant(first, backup, "HOSPITAL_ADMIN", true);
+        Session platform = csrf(authenticated(directoryAccount("SUPER_ADMIN", true)));
+        long before = version(target.id());
+        problem(provision(platform, "PATCH", accountPath(target.id()), "{\"active\":false}"), 409, "LAST_ADMIN");
+        assertEquals(before, version(target.id()));
+        assertEquals(0L, deactivationAudits(target.id()));
+        directoryGrant(second, backup, "HOSPITAL_ADMIN", true);
+        assertEquals(200, provision(platform, "PATCH", accountPath(target.id()), "{\"active\":false}").statusCode());
+        assertEquals(1L, deactivationAudits(target.id()));
+        assertEquals(2L, owner.queryForObject("SELECT count(*) FROM medqueue.membership WHERE user_id=? AND active", Long.class, target.id()));
+    }
+
+    @Test void competingPlatformDeactivationsCannotDisableBothActors() throws Exception {
+        Fixture first = directoryAccount("SUPER_ADMIN", true), second = directoryAccount("SUPER_ADMIN", true);
+        Session a = csrf(authenticated(first)), b = csrf(authenticated(second));
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var gate = new java.util.concurrent.CountDownLatch(1);
+            var x = pool.submit(() -> { gate.await(); return provision(a, "PATCH", accountPath(second.id()), "{\"active\":false}"); });
+            var y = pool.submit(() -> { gate.await(); return provision(b, "PATCH", accountPath(first.id()), "{\"active\":false}"); });
+            gate.countDown();
+            var one = x.get(30, java.util.concurrent.TimeUnit.SECONDS); var two = y.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(java.util.Set.of(200,401), java.util.Set.of(one.statusCode(), two.statusCode()));
+        }
+        assertEquals(1L, owner.queryForObject("SELECT count(*) FROM medqueue.account WHERE id IN (?,?) AND active", Long.class, first.id(), second.id()));
+        assertEquals(1L, deactivationAudits(first.id()) + deactivationAudits(second.id()));
+    }
+
+    @Test void deactivationAndMembershipRevocationCannotStrandHospital() throws Exception {
+        UUID hospital = directoryHospital(true);
+        Fixture first = directoryAccount("STAFF", true), second = directoryAccount("STAFF", true);
+        directoryGrant(hospital, first, "HOSPITAL_ADMIN", true); directoryGrant(hospital, second, "HOSPITAL_ADMIN", true);
+        Session platform = csrf(authenticated(directoryAccount("SUPER_ADMIN", true)));
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var gate = new java.util.concurrent.CountDownLatch(1);
+            var x = pool.submit(() -> { gate.await(); return provision(platform, "PATCH", accountPath(first.id()), "{\"active\":false}"); });
+            var y = pool.submit(() -> { gate.await(); return provision(platform, "DELETE", platformAdmins(hospital)+"/"+second.id(), null); });
+            gate.countDown();
+            int a = x.get(30, java.util.concurrent.TimeUnit.SECONDS).statusCode(), b = y.get(30, java.util.concurrent.TimeUnit.SECONDS).statusCode();
+            assertTrue((a==200 && b==409) || (a==409 && b==204));
+        }
+        assertEquals(1L, owner.queryForObject("SELECT count(*) FROM medqueue.membership m JOIN medqueue.account a ON a.id=m.user_id WHERE m.hospital_id=? AND m.active AND a.active AND m.role='HOSPITAL_ADMIN'", Long.class, hospital));
+    }
+
+    @Test void deactivationAuditFailureRollsBackAccountAndVersion() throws Exception {
+        Fixture target = directoryAccount("PATIENT", true);
+        Session platform = csrf(authenticated(directoryAccount("SUPER_ADMIN", true)));
+        String old = authenticated(target); long before = version(target.id());
+        owner.execute("REVOKE INSERT ON medqueue.audit_event FROM medqueue_app");
+        try {
+            problem(provision(platform, "PATCH", accountPath(target.id()), "{\"active\":false}"), 503, "TEMPORARILY_UNAVAILABLE");
+            assertEquals(before, version(target.id()));
+            assertEquals(200, me(old, false).statusCode());
+            assertEquals(0L, deactivationAudits(target.id()));
+        } finally { owner.execute("GRANT INSERT ON medqueue.audit_event TO medqueue_app"); }
+        assertEquals(200, provision(platform, "PATCH", accountPath(target.id()), "{\"active\":false}").statusCode());
+    }
+
+    @Test void deactivationFunctionIsNarrowAndNotPublic() {
+        assertTrue(owner.queryForObject("SELECT has_function_privilege('medqueue_app','medqueue.deactivate_account(uuid,uuid)','EXECUTE')", Boolean.class));
+        assertFalse(owner.queryForObject("SELECT has_column_privilege('medqueue_app','medqueue.account','active','UPDATE')", Boolean.class));
+        assertEquals(0L, owner.queryForObject("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace, LATERAL aclexplode(p.proacl) a WHERE n.nspname='medqueue' AND p.proname='deactivate_account' AND a.grantee=0 AND a.privilege_type='EXECUTE'", Long.class));
+        Fixture patient = directoryAccount("PATIENT", true), target = directoryAccount("STAFF", true);
+        var runtime = new JdbcTemplate(new DriverManagerDataSource(db.getJdbcUrl(), "medqueue_app", runtimeSecret));
+        assertEquals("FORBIDDEN", runtime.queryForObject("SELECT medqueue.deactivate_account(?,?)", String.class, patient.id(), target.id()));
+        assertEquals(0L, deactivationAudits(target.id()));
+    }
+    @Test void solePlatformAdministratorCannotBeDisabled() throws Exception {
+        Fixture actor = directoryAccount("SUPER_ADMIN", true);
+        var otherIds = owner.queryForList("SELECT id FROM medqueue.account WHERE kind='SUPER_ADMIN' AND active AND id<>?", UUID.class, actor.id());
+        // Disposable fixture only; restore the other test accounts even if the assertion fails.
+        try {
+            for (UUID id : otherIds) owner.update("UPDATE medqueue.account SET active=false WHERE id=?", id);
+            Session platform = csrf(authenticated(actor));
+            problem(provision(platform, "PATCH", accountPath(actor.id()), "{\"active\":false}"), 409, "LAST_ADMIN");
+            assertEquals(1L, owner.queryForObject("SELECT count(*) FROM medqueue.account WHERE kind='SUPER_ADMIN' AND active", Long.class));
+            assertEquals(0L, deactivationAudits(actor.id()));
+        } finally {
+            for (UUID id : otherIds) owner.update("UPDATE medqueue.account SET active=true WHERE id=?", id);
+        }
+    }
+
+    @Test void competingDeactivationsOfSameTargetProduceOneAudit() throws Exception {
+        Fixture target = directoryAccount("STAFF", true), actor = directoryAccount("SUPER_ADMIN", true);
+        Session a = csrf(authenticated(actor)), b = csrf(authenticated(actor));
+        long before = version(target.id());
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var gate = new java.util.concurrent.CountDownLatch(1);
+            var x = pool.submit(() -> { gate.await(); return provision(a, "PATCH", accountPath(target.id()), "{\"active\":false}"); });
+            var y = pool.submit(() -> { gate.await(); return provision(b, "PATCH", accountPath(target.id()), "{\"active\":false}"); });
+            gate.countDown();
+            assertEquals(200, x.get(30, java.util.concurrent.TimeUnit.SECONDS).statusCode());
+            assertEquals(200, y.get(30, java.util.concurrent.TimeUnit.SECONDS).statusCode());
+        }
+        assertEquals(before+1, version(target.id()));
+        assertEquals(1L, deactivationAudits(target.id()));
+    }
 }

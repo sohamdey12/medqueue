@@ -92,10 +92,16 @@ class BrowserSecurityConfiguration {
                 }))
                 .authorizeHttpRequests(a -> a.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf", "/api/v1/hospitals").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/hospitals/{h}/staff").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/register").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/me").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/me").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout", "/api/v1/platform/hospitals",
+                                "/api/v1/platform/hospitals/{h}/admins", "/api/v1/hospitals/{h}/staff").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/platform/hospitals/{h}", "/api/v1/platform/accounts/{u}").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/platform/hospitals/{h}/admins/{u}",
+                                "/api/v1/hospitals/{h}/staff/{u}/roles/{role}").authenticated()
                         .anyRequest().denyAll());
         return http.build();
     }
@@ -116,6 +122,12 @@ class BrowserSecurityConfiguration {
 
     private static boolean protectedRoute(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        return path.equals("/api/v1/me") || path.equals("/api/v1/auth/logout");
+        return path.equals("/api/v1/me") || path.equals("/api/v1/auth/logout")
+                || (("GET".equals(request.getMethod()) || "POST".equals(request.getMethod())) && path.matches("/api/v1/hospitals/[^/]+/staff"))
+                || ("POST".equals(request.getMethod()) && (path.equals("/api/v1/platform/hospitals")
+                    || path.matches("/api/v1/platform/hospitals/[^/]+/admins")))
+                || ("PATCH".equals(request.getMethod()) && (path.matches("/api/v1/platform/hospitals/[^/]+") || path.matches("/api/v1/platform/accounts/[^/]+")))
+                || ("DELETE".equals(request.getMethod()) && (path.matches("/api/v1/platform/hospitals/[^/]+/admins/[^/]+")
+                    || path.matches("/api/v1/hospitals/[^/]+/staff/[^/]+/roles/[^/]+")));
     }
 }

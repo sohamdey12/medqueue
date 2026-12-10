@@ -49,8 +49,9 @@ class BootstrapAdministratorIT {
         admin.execute("ALTER ROLE medqueue_app SET search_path TO medqueue");
         var migrator = source("medqueue_migrator", migrationSecret);
         Flyway.configure().dataSource(migrator).defaultSchema("medqueue").target("1").load().migrate();
-        Flyway.configure().dataSource(migrator).defaultSchema("medqueue").load().migrate();
+        Flyway.configure().dataSource(migrator).defaultSchema("medqueue").target("4").load().migrate();
         owner = new JdbcTemplate(migrator);
+        verifyPopulatedV4Upgrade(migrator);
         var app = source("medqueue_app", appSecret);
         runtime = new JdbcTemplate(app);
         context.registerBean(JdbcTemplate.class, () -> runtime);
@@ -59,6 +60,53 @@ class BootstrapAdministratorIT {
                 AuditWriter.class, BootstrapAdministrator.class);
         context.refresh();
         bootstrap = context.getBean(BootstrapAdministrator.class);
+    }
+
+    private void verifyPopulatedV4Upgrade(DataSource migrator) {
+        // Synthetic, disposable pre-V5 rows including the original bootstrap audit shape.
+        var encoder = new PasswordConfiguration().passwordEncoder();
+        UUID admin = UUID.randomUUID(), staff = UUID.randomUUID(), hospital = UUID.randomUUID();
+        owner.update("INSERT INTO medqueue.account(id,email,display_name,kind,password_hash) VALUES (?,?,'Before V5 admin','SUPER_ADMIN',?)",
+                admin, "upgrade-admin@example.test", encoder.encode(UUID.randomUUID().toString()));
+        owner.update("INSERT INTO medqueue.account(id,email,display_name,kind,password_hash) VALUES (?,?,'Before V5 staff','STAFF',?)",
+                staff, "upgrade-staff@example.test", encoder.encode(UUID.randomUUID().toString()));
+        owner.update("INSERT INTO medqueue.account(email,display_name,kind) VALUES ('upgrade-walkin@example.test','Before V5 walk-in','PATIENT')");
+        owner.update("INSERT INTO medqueue.hospital(id,name,zone_id) VALUES (?,'Upgrade hospital','Asia/Kolkata')", hospital);
+        owner.update("INSERT INTO medqueue.membership(hospital_id,user_id,role) VALUES (?,?,'DOCTOR')", hospital, staff);
+        owner.update("""
+                INSERT INTO medqueue.audit_event(actor_id,actor_role,action,resource_type,resource_id,after_code,correlation_id)
+                VALUES (?,'SUPER_ADMIN','BOOTSTRAP_ADMIN','ACCOUNT',?,'SUPER_ADMIN',?)
+                """, admin, admin.toString(), UUID.randomUUID());
+        var tables = java.util.Map.of("account", "id", "hospital", "id", "membership", "hospital_id,user_id,role", "audit_event", "id");
+        var before = new java.util.HashMap<String, java.util.List<java.util.Map<String, Object>>>();
+        tables.forEach((table, order) -> before.put(table, owner.queryForList("SELECT * FROM medqueue." + table + " ORDER BY " + order)));
+        Flyway.configure().dataSource(migrator).defaultSchema("medqueue").target("5").load().migrate();
+        assertEquals(1, owner.queryForObject("SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='5' AND success", Integer.class));
+        // Do not include row contents or test hashes in assertion failures.
+        tables.forEach((table, order) -> assertTrue(before.get(table).equals(owner.queryForList("SELECT * FROM medqueue." + table + " ORDER BY " + order)),
+                "V5 must preserve existing " + table + " rows."));
+        UUID patient = owner.queryForObject("INSERT INTO medqueue.account(email,display_name,kind,password_hash) VALUES ('upgrade-patient@example.test','Before V6 patient','PATIENT',?) RETURNING id",
+                UUID.class, encoder.encode(UUID.randomUUID().toString()));
+        owner.update("""
+                INSERT INTO medqueue.audit_event(actor_id,actor_role,action,resource_type,resource_id,after_code,correlation_id)
+                VALUES (?,'PATIENT','REGISTER_PATIENT','ACCOUNT',?,'PATIENT',?),
+                       (?,'PATIENT','UPDATE_OWN_PROFILE','ACCOUNT',?,'DISPLAY_NAME_CHANGED',?)
+                """, patient, patient.toString(), UUID.randomUUID(), patient, patient.toString(), UUID.randomUUID());
+        tables.forEach((table, order) -> before.put(table, owner.queryForList("SELECT * FROM medqueue." + table + " ORDER BY " + order)));
+        Flyway.configure().dataSource(migrator).defaultSchema("medqueue").target("6").load().migrate();
+        assertEquals(1, owner.queryForObject("SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='6' AND success", Integer.class));
+        // Only the new epoch column may differ in shape; pre-existing values and audit events must survive.
+        tables.forEach((table, order) -> {
+            String fields = table.equals("account") ? "id,email,display_name,password_hash,kind,active,created_at" : "*";
+            assertTrue(before.get(table).equals(owner.queryForList("SELECT " + fields + " FROM medqueue." + table + " ORDER BY " + order)),
+                    "V6 must preserve existing " + table + " values.");
+        });
+        assertEquals(0, owner.queryForObject("SELECT count(*) FROM medqueue.account WHERE authorization_version<>0", Integer.class));
+        tables.forEach((table, order) -> before.put(table, owner.queryForList("SELECT * FROM medqueue." + table + " ORDER BY " + order)));
+        Flyway.configure().dataSource(migrator).defaultSchema("medqueue").load().migrate();
+        assertEquals(1, owner.queryForObject("SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='7' AND success", Integer.class));
+        tables.forEach((table, order) -> assertTrue(before.get(table).equals(owner.queryForList("SELECT * FROM medqueue." + table + " ORDER BY " + order)),
+                "V7 must preserve existing " + table + " values."));
     }
 
     private DataSource source(String name, String password) {

@@ -83,3 +83,9 @@ Use durations, local time, counts, department and arrival patterns known at pred
 | Cost | One instance keeps session operations local; restart requires login. | Key lifecycle, refresh persistence and replay handling add failure paths without an MVP consumer. |
 
 Reopen when an independent client or a second replica is approved. Exercise both nodes and active sockets before claiming immediate revocation across instances. [Spring Security](https://docs.spring.io/spring-security/reference/servlet/integrations/websocket.html) · [Spring Session WebSocket integration](https://docs.spring.io/spring-session/reference/guides/boot-websocket.html)
+
+## ADR 06 — serialized privileged identity writes (3C candidate)
+
+**Decision:** keep one application transaction and use the existing bootstrap advisory transaction lock plus actual account/hospital/target row locks. Hospital and grant mutations go through two narrow owner-defined SQL functions; the service rechecks the principal and records audit inside the same transaction. Durable account authorization versions detect grant changes even when the grant set is restored.
+
+**Trade-off:** serializing low-frequency privileged writes makes last-admin checks and future multi-hospital account deactivation easier to reason about; hashing and audit also hold this lock. No distributed lock or infrastructure is justified for the MVP. The application remains trusted and the SQL operations are not RLS. Measure contention before refining to ordered per-hospital/account locks; keep future platform deactivation and clinical commitment guards consistent with the chosen lock order. The 64-test 3C suite passed locally with disposable PostgreSQL. V7 extends the same coarse lock to account deactivation; multi-hospital checks include inactive hospitals so later reactivation cannot strand them. This conservative policy trades some administrative flexibility for a clear invariant. Expanded 3D verification remains pending.

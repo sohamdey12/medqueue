@@ -69,7 +69,9 @@ final class BrowserSessionFilter extends OncePerRequestFilter {
                     return;
                 }
                 var current = accounts.byId(identity.id()).filter(BrowserAccounts.CurrentAccount::active).orElse(null);
-                if (current == null || !current.passwordBacked() || !current.memberships().equals(session.getAttribute(GRANTS))) {
+                if (current == null || !current.passwordBacked()
+                        || current.authorizationVersion() != identity.authorizationVersion()
+                        || !current.memberships().equals(session.getAttribute(GRANTS))) {
                     expire(request, response, lifetime);
                     return;
                 }

@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Verify identity and browser sessions against disposable PostgreSQL
+      - name: Verify identity, sessions, tenant scope and provisioning against disposable PostgreSQL
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
@@ -30,6 +30,14 @@ jobs:
           docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='1' AND success" | grep -x 1
           docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='2' AND success" | grep -x 1
           docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='3' AND success" | grep -x 1
+          docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='4' AND success" | grep -x 1
+          docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='5' AND success" | grep -x 1
+          docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='6' AND success" | grep -x 1
+          docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='7' AND success" | grep -x 1
+          curl -fsS http://localhost:8080/api/v1/hospitals | jq -e '.items == [] and .page == 0 and .size == 20 and .total == 0'
+          response=$(curl -sS -o /tmp/tenant-problem -w '%{http_code}' http://localhost:8080/api/v1/hospitals/00000000-0000-4000-8000-000000000001/staff)
+          test "$response" = 401
+          jq -e '.code == "AUTH_REQUIRED"' /tmp/tenant-problem
       - name: Stop ephemeral CI stack
         if: always()
         run: docker compose down

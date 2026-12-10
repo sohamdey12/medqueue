@@ -1,6 +1,10 @@
 # Phase 2 checkpoint 2 — browser authentication verification
 
+**Current status (10 December 2026):** This guide is historical increment evidence. The complete 3A–3D candidate passed 73 tests, V1–V7 migrations and isolated packaged runtime verification; owner approved the technical review and final verification. Use [Checkpoint 3 verification record](checkpoint3-verification.md) for current evidence and restrictions. Do not reapply earlier patches or rerun bootstrap. Formal acceptance remains pending; checkpoint 4 is unopened. Earlier instructions and pending statements below describe their original increment gate only.
+
 **Status: formally accepted by the project owner on 10 December 2026 at implementation commit 40c02405cf7fa2898323138f8cc5597cebcabeae.** The owner authorized this checkpoint at baseline `6f92d81e1e41198fb49f7bf7dd243f28ef7f6b47`. Do not start hospital provisioning or React authentication UI. Keep the two existing database volumes. Use synthetic data and keep actual passwords, hashes, cookies, CSRF tokens and expanded Compose configuration private.
+
+This guide records the accepted checkpoint 2 procedure at its V1–V3 baseline. For the current checkpoint 3C use [hospital provisioning verification](hospital-provisioning.md); [3B evidence](patient-profile.md) and [3A evidence](tenant-authorization.md) are historical. Do not use this guide's V3-only migration-count assertion on a newer database.
 
 ## 1. Scope and design
 

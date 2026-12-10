@@ -12,7 +12,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 /** One password check on both the known and unknown-account paths. */
 public final class BrowserAuthentication implements AuthenticationProvider {
-    public record Identity(UUID id) implements Principal {
+    public record Identity(UUID id, long authorizationVersion) implements Principal {
         @Override public String getName() { return id.toString(); }
     }
 
@@ -45,8 +45,9 @@ public final class BrowserAuthentication implements AuthenticationProvider {
         if (!matches || account == null || !account.active() || account.passwordHash() == null) {
             throw new BadCredentialsException("Invalid credentials.");
         }
-        // Do not cache tenant grants or password hashes in the session.
-        return UsernamePasswordAuthenticationToken.authenticated(new Identity(account.id()), null, List.of());
+        // Carry only the verified UUID and nonsecret version from the credential read.
+        // The controller rechecks that version before establishing an authenticated session.
+        return UsernamePasswordAuthenticationToken.authenticated(new Identity(account.id(), account.authorizationVersion()), null, List.of());
     }
 
     @Override public boolean supports(Class<?> type) {

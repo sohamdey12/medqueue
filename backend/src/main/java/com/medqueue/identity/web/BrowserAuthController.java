@@ -111,7 +111,7 @@ class BrowserAuthController {
             var authentication = manager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(email, password));
             var identity = (Identity) authentication.getPrincipal();
             var account = accounts.byId(identity.id()).filter(BrowserAccounts.CurrentAccount::active).orElse(null);
-            if (account == null || !account.passwordBacked()) {
+            if (account == null || !account.passwordBacked() || account.authorizationVersion() != identity.authorizationVersion()) {
                 problems.write(request, response, 401, "BAD_CREDENTIALS", "Invalid credentials.");
                 return null;
             }
@@ -163,7 +163,7 @@ class BrowserAuthController {
         response.setStatus(204);
     }
 
-    private static Self self(BrowserAccounts.CurrentAccount account) {
+    static Self self(BrowserAccounts.CurrentAccount account) {
         return new Self(account.id(), account.displayName(), account.email(), account.kind(), account.memberships());
     }
 }
