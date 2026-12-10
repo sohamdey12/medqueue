@@ -1,6 +1,19 @@
 # Project status
 
-## Current gate — Phase 2 checkpoint 3 (formally accepted; acceptance commit verification required)
+## Current gate - Phase 2 checkpoint 4A formally accepted, 10 December 2026
+
+The owner approved the automated verification of the frontend foundation and authorized local acceptance commit preparation. Baseline commit `f166ef5f0ab4900dc52137dac40878dc723ae60f`, tree `a7861847b1ff433877a5ca1895d015f73feac68d`. The accepted scope covers the public routes and shell, typed Fetch client for the 15 existing identity operations, CSRF and Problem Details handling, private query isolation infrastructure, and frontend test setup.
+
+| Gate | Evidence |
+| --- | --- |
+| Reproducible frontend | Owner verified exact dependency pins and lockfile integrity. All 18 frontend tests, TypeScript checking and the production build passed. npm audit reported zero vulnerabilities at verification time. |
+| Backend compatibility | Owner verified all 73 regression tests passed with zero failures, errors or skips, V1-V7 migrations succeeded and the executable Spring Boot JAR packaged successfully. |
+| Source integrity | All 96 accepted baseline blobs were verified before application. After application all 109 Git-filtered blobs matched the saved POST-4A-VERIFIED-BLOBS.tsv before editing these records. There are 21 changed paths and 88 preserved baseline paths. The accepted candidate tree before the formal documentation update is `b5baf20ea0ee7a57b855af92af87cca4b0cc5115`. |
+| Local closeout | Only this status and the roadmap were edited for formal acceptance. Local commit verification must confirm the exact final tree, the direct baseline parent and a clean main branch. The owner runs that step. |
+
+All documented 4A automated acceptance criteria passed. Browser identity journeys, private layouts, cross-tab revalidation and browser end-to-end evidence remain later work. Hosted CI and deployment were outside this verification. Existing backend contracts, migrations, tests, volumes and the disposable checkpoint 3 environment are preserved. Checkpoint 4B requires separate authorization. [4A scope and original verification procedure](docs/frontend-foundation.md)
+
+## Historical gate — Phase 2 checkpoint 3 (formally accepted; acceptance commit verification required)
 
 On 10 December 2026 the owner formally accepted Phase 2 checkpoint 3 — Hospital-scoped Authorization and Account Management, including the approved technical findings and limitations. The verified implementation commit is `acc432e0eeb56fe0cc8af32151b7dd737b3c4cb4`, with parent `263d9857cd53b783d368a81e8b58887836ef6eeb` and tree `93e254396c96f8cee20759cec337e4bbda02653d`. Its 96 approved source blobs and modes, 43 changed paths (18 modified, 25 added) and clean working directory were confirmed by the owner's guarded local commit output. The tested 95-file candidate passed all 73 tests (28 unit, 45 integration; zero failures/errors/skips), disposable V1–V7 migrations, executable JAR and isolated packaged smoke checks for all 15 identity operations. All 16 expected audit events and final counts 5|2|2|1 matched. Both protected volume identities remained unchanged. The 56 Jackson deprecation warnings are diagnosed and deferred with owner approval. See the [complete verification and findings record](docs/checkpoint3-verification.md). Formal acceptance is restricted to the verified synthetic-data scope, not production certification. The owner authorized this documentation-only acceptance commit; its verified resulting HEAD becomes the accepted baseline. No new tests or runtime checks are claimed for the documentation change. Checkpoint 4 (React integration) is unopened and requires separate authorization. Preserve both existing databases and the disposable verification environment `medqueue-cp3-verify-87988f180932`; no push, deployment or cleanup.
 

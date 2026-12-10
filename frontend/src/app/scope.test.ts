@@ -1,0 +1,4 @@
+import { expect, it } from 'vitest'
+import { IdentityScope, hasRole } from './scope'
+it('replaces private cache and rejects obsolete generation', () => { const scope=new IdentityScope(); const old=scope.current(); old.client.setQueryData(['private'], 'old'); const next=scope.rotate(); expect(next.client.getQueryData(['private'])).toBeUndefined(); expect(old.client.getQueryData(['private'])).toBeUndefined(); expect(scope.isCurrent(old.generation)).toBe(false); old.client.setQueryData(['private'],'late'); expect(next.client.getQueryData(['private'])).toBeUndefined() })
+it('requires explicit tenant and role pair', () => { const a={id:'user',displayName:'Synthetic',email:'test@example.test',kind:'STAFF' as const,memberships:[{hospitalId:'A',role:'HOSPITAL_ADMIN' as const},{hospitalId:'B',role:'DOCTOR' as const}]}; expect(hasRole(a,'A','HOSPITAL_ADMIN')).toBe(true); expect(hasRole(a,'B','HOSPITAL_ADMIN')).toBe(false) })
