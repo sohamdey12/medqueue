@@ -1,5 +1,7 @@
 # Phase 2 checkpoint 1 verification
 
+This is the accepted checkpoint 1 procedure at its recorded baseline. Do not rerun creation on the already-provisioned review volume. For checkpoint 2 use [browser-auth.md](browser-auth.md); that checkpoint adds V3 and a second integration suite.
+
 Run each block in the same PowerShell window from the MedQueue repository. Stop at the first failed check. Use synthetic identities and a newly generated password held in a password manager. Share only test totals, HTTP statuses and the bootstrap outcome. Keep passwords, database URLs with credentials, password hashes and expanded Compose configuration private.
 
 ## 1. Build and exercise the use case

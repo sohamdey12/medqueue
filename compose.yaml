@@ -18,6 +18,8 @@ services:
   backend:
     build: ./backend
     environment:
+      SPRING_PROFILES_ACTIVE: local-browser
+      SERVER_ADDRESS: 0.0.0.0 # Private Compose network; do not publish the backend port.
       DB_URL: jdbc:postgresql://db:5432/medqueue
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
       MIGRATION_DB_PASSWORD: ${MIGRATION_DB_PASSWORD:?Set MIGRATION_DB_PASSWORD}

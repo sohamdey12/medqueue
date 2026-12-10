@@ -3,7 +3,7 @@ set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 wrapper="$root/.mvn/wrapper/maven-wrapper.jar"
 if [ ! -f "$wrapper" ]; then
-  url=$(sed -n 's/^wrapperUrl=//p' "$root/.mvn/wrapper/maven-wrapper.properties")
+  url=$(sed -n 's/^wrapperUrl=//p' "$root/.mvn/wrapper/maven-wrapper.properties" | tr -d '\r')
   tmp=$(mktemp "$wrapper.XXXXXX")
   trap 'rm -f "$tmp"' EXIT
   curl -fsSL "$url" -o "$tmp"

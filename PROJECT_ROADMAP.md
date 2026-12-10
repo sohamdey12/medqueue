@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Phase 1 was formally accepted on 9 December 2026. The owner has authorized Phase 2. Review its checkpoints in order: identity data and operator bootstrap, browser sessions, hospital-scoped authorization, then React integration. Checkpoint 1 was formally accepted on 10 December 2026 at implementation commit b932cea. Checkpoint 2 is authorized after the acceptance record is committed. Each row ends in a user-visible result or a reproducible engineering check. The MVP finishes at Phase 7. Advanced work may be skipped without weakening the stated MVP.
+Phase 1 was formally accepted on 9 December 2026. The owner has authorized Phase 2. Review its checkpoints in order: identity data and operator bootstrap, browser sessions, hospital-scoped authorization, then React integration. Checkpoint 1 was formally accepted on 10 December 2026 at implementation commit b932cea. Checkpoint 2 has passed local automated tests, packaged runtime verification and static source review. Implementation commit and formal owner acceptance remain pending. Each row ends in a user-visible result or a reproducible engineering check. The MVP finishes at Phase 7. Advanced work may be skipped without weakening the stated MVP.
 
 | Phase | Depends on | Scope and deliverable | Acceptance gate and evidence |
 | --- | --- | --- | --- |

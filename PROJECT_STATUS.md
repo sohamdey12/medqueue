@@ -1,5 +1,33 @@
 # Project status
 
+## Phase 2 checkpoint 2 | Browser authentication and sessions (open)
+
+Accepted baseline: `6f92d81e1e41198fb49f7bf7dd243f28ef7f6b47`. The uploaded Git archive comment matches that baseline; the working copy is an isolated export, not the owner's live repository. Checkpoint 2 is authorized. Candidate changes implement Spring Security, login/logout, CSRF, Self, logical idle/absolute session limits, credential-safe errors, bounded throttling, local/HTTPS cookie policy, and read-only active membership lookup. V3 adds only a view and SELECT grant; V1/V2 remain byte-identical. No user database or container was accessed. No commit, remote push or deployment was performed.
+
+| Area | Evidence and remaining checks |
+| --- | --- |
+| Workspace checks | Java 21 syntax parse of all 23 Java files succeeded (no dependency/type resolution). Standalone Java 21 probe compiled SessionLifetime and LoginLimiter and passed 73 assertions. Maven POM XML and Compose/CI YAML parse succeeded. Local Nginx syntax check with placeholder upstreams succeeded. V1/V2 bytes match the supplied archive. |
+| Blocked automated build | Initial Maven wrapper attempt encountered CRLF in the exported wrapper properties. The Linux wrapper now removes the trailing CR when reading its URL. Retrying `sh backend/mvnw --batch-mode '-Dtest=*Test,*IT' verify` failed at the wrapper download: DNS could not resolve repo.maven.apache.org. Maven/dependency compilation, JUnit and Testcontainers execution remain unverified here; Docker is unavailable. |
+| Regression and new tests | Existing 10 tests remain intact; 7 new unit and 7 new PostgreSQL/HTTP integration cases are supplied (24 expected in total). Tests include real TCP login, CSRF, rotation, expiry, logout, generic credential errors, throttling, active-grant changes, private readiness and disposable loopback HTTPS cookie issuance. Owner verification subsequently confirmed all 24 tests passed and executable JAR packaging succeeded. |
+| Owner verification gate | Follow [browser authentication verification](docs/browser-auth.md): run all tests on the laptop before rebuilding only the isolated review backend/web, confirm V3 and the unchanged administrator/audit counts, then verify the packaged session API. Hosted CI, dependency vulnerability scanning, public HTTPS proxy configuration, browser UI and tenant policy testing are not verified. No checkpoint 3 or 4 work is authorized by this candidate. |
+
+Trade-off: in-memory server sessions avoid JWT revocation complexity for a single backend. A restart requires reauthentication. The database remains authoritative for active account/grant reads; session snapshots detect changes rather than grant authorization. The shared proxy-peer throttle is conservative until trusted end-client attribution is designed. Suggested commit only after verification: `feat: add browser authentication and session security`.
+
+### Checkpoint 2 owner verification evidence — 10 December 2026
+
+| Area | Verified outcome |
+| --- | --- |
+| Candidate application | 15 modified and 16 new files applied to the accepted baseline. V1 and V2 unchanged. |
+| Maven build | Java 21 compilation, 24 tests passed: 13 unit and 11 integration, zero failures, errors or skips. BUILD SUCCESS in 1 minute 27 seconds. |
+| Docker packaging | Backend and web images built successfully. |
+| Existing database | Review database container and persistent volume preserved. Flyway V3 migration succeeded. Administrator and linked bootstrap audit counts remained 1/1/1. |
+| Deployment remediation | Existing foundation occupied port 8080. Temporary Compose override restored review port 18080 without restarting the backend or database. |
+| Public HTTP | Homepage 200, readiness 200 and UP, Actuator 404, CSRF 200 and anonymous Self 401. |
+| Private authentication | Valid login, generic invalid credentials, Origin and CSRF rejection, session rotation, cookie checks, Self, logout and old-cookie replay rejection passed. |
+| Verification script remediation | Shared PowerShell request headers were explicitly cleared between requests while retaining the cookie jar. Corrected private HTTP smoke passed without backend changes. |
+| Source review | Reviewed 15 modified and 16 new repository files and the corrected verification script. No blocking implementation defect identified within checkpoint scope. |
+| Remaining gate | Implementation commit and formal owner acceptance pending. Hosted CI, dependency scanning, exact deprecation diagnostics, public HTTPS deployment, browser UI and resource authorization remain unverified. |
+
 ## Phase 2 checkpoint 1 acceptance report
 
 **Decision: Accepted by the project owner on 10 December 2026.**
