@@ -1,6 +1,6 @@
 # REST contract for the planned MVP
 
-Checkpoint 2 candidate implements four HTTP operations: GET /auth/csrf, POST /auth/login, POST /auth/logout and GET /me. They have passed local Maven and packaged runtime verification; formal checkpoint acceptance is pending. All other operations below remain planned. The terminal-only administrator bootstrap is unchanged.
+Accepted checkpoint 2 implements four HTTP operations: GET /auth/csrf, POST /auth/login, POST /auth/logout and GET /me. They passed local Maven and packaged runtime verification and were formally accepted on 10 December 2026. All other operations below remain planned. The terminal-only administrator bootstrap is unchanged.
 
 Base path /api/v1. All identifiers except slot numbers and queue tokens are UUIDs. A queue ID is its consultation session ID; an entry ID is its appointment ID. Times use ISO 8601 with offsets; directory date inputs use the hospital-local YYYY-MM-DD. The API returns the zone with session times. HTTP commands are authoritative. Role names/scope follow the [permission matrix](security.md).
 

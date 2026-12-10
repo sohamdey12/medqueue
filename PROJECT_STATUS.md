@@ -1,6 +1,6 @@
 # Project status
 
-## Phase 2 checkpoint 2 | Browser authentication and sessions (open)
+## Phase 2 checkpoint 2 | Browser authentication and sessions (accepted)
 
 Accepted baseline: `6f92d81e1e41198fb49f7bf7dd243f28ef7f6b47`. The uploaded Git archive comment matches that baseline; the working copy is an isolated export, not the owner's live repository. Checkpoint 2 is authorized. Candidate changes implement Spring Security, login/logout, CSRF, Self, logical idle/absolute session limits, credential-safe errors, bounded throttling, local/HTTPS cookie policy, and read-only active membership lookup. V3 adds only a view and SELECT grant; V1/V2 remain byte-identical. No user database or container was accessed. No commit, remote push or deployment was performed.
 
@@ -26,7 +26,33 @@ Trade-off: in-memory server sessions avoid JWT revocation complexity for a singl
 | Private authentication | Valid login, generic invalid credentials, Origin and CSRF rejection, session rotation, cookie checks, Self, logout and old-cookie replay rejection passed. |
 | Verification script remediation | Shared PowerShell request headers were explicitly cleared between requests while retaining the cookie jar. Corrected private HTTP smoke passed without backend changes. |
 | Source review | Reviewed 15 modified and 16 new repository files and the corrected verification script. No blocking implementation defect identified within checkpoint scope. |
-| Remaining gate | Implementation commit and formal owner acceptance pending. Hosted CI, dependency scanning, exact deprecation diagnostics, public HTTPS deployment, browser UI and resource authorization remain unverified. |
+| Remaining gate | Implementation committed and formally accepted by the project owner on 10 December 2026. Hosted CI, dependency scanning, exact deprecation diagnostics, public HTTPS deployment, browser UI and resource authorization remain unverified. |
+
+### Formal checkpoint 2 acceptance — 10 December 2026
+
+**Decision: Accepted by the project owner.**
+
+Accepted implementation commit: `40c02405cf7fa2898323138f8cc5597cebcabeae`.
+
+Starting baseline: `6f92d81e1e41198fb49f7bf7dd243f28ef7f6b47`.
+
+Acceptance evidence:
+
+- All 24 automated tests passed: 13 unit and 11 integration tests, zero failures, errors or skips.
+- Java 21 compilation, executable JAR packaging and backend/frontend Docker image builds succeeded.
+- Accepted V1/V2 migrations were preserved; V3 applied successfully to the existing isolated review database.
+- Existing administrator and linked bootstrap audit counts remained 1/1/1.
+- All five public HTTP boundary checks passed; readiness was UP.
+- Private administrator authentication, session rotation, Origin and CSRF enforcement, cookie checks, logout and session replay rejection passed.
+- The corrected PowerShell HTTP verification script is tracked in the repository.
+- Static source review identified no blocking implementation defect within the checkpoint scope.
+- The implementation commit contains 32 reviewed files; its parent and clean working tree were verified.
+
+Accepted limitations: hosted CI and dependency vulnerability scanning remain unverified. Exact compiler deprecation diagnostics, public HTTPS deployment, trusted proxy attribution, distributed sessions, resource-specific hospital authorization and actual React authentication UI testing remain outstanding or outside the current checkpoint scope.
+
+This acceptance is not a production security certification.
+
+The owner has explicitly instructed that checkpoint 3 must not begin yet. Separate authorization is required. Checkpoint 4 and later phases remain unopened.
 
 ## Phase 2 checkpoint 1 acceptance report
 

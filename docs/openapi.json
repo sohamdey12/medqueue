@@ -3,7 +3,7 @@
   "info": {
     "title": "MedQueue business API",
     "version": "0.1.0",
-    "description": "Checkpoint 2 browser authentication API. Local runtime verification passed; formal acceptance pending. Other business operations remain planned."
+    "description": "Accepted checkpoint 2 browser authentication API. Local runtime verification passed. Formally accepted on 10 December 2026. Other business operations remain planned."
   },
   "servers": [
     {

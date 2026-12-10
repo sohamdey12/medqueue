@@ -1,6 +1,6 @@
 # Phase 2 checkpoint 2 — browser authentication verification
 
-**Status: local verification and static source review passed; formal acceptance pending.** The owner authorized this checkpoint at baseline `6f92d81e1e41198fb49f7bf7dd243f28ef7f6b47`. Do not start hospital provisioning or React authentication UI. Keep the two existing database volumes. Use synthetic data and keep actual passwords, hashes, cookies, CSRF tokens and expanded Compose configuration private.
+**Status: formally accepted by the project owner on 10 December 2026 at implementation commit 40c02405cf7fa2898323138f8cc5597cebcabeae.** The owner authorized this checkpoint at baseline `6f92d81e1e41198fb49f7bf7dd243f28ef7f6b47`. Do not start hospital provisioning or React authentication UI. Keep the two existing database volumes. Use synthetic data and keep actual passwords, hashes, cookies, CSRF tokens and expanded Compose configuration private.
 
 ## 1. Scope and design
 
@@ -78,6 +78,6 @@ Use the corrected private script [Verify-Checkpoint2Http.ps1](Verify-Checkpoint2
 
 ## 5. Review and acceptance gate
 
-Report local Maven totals, package build, migration/HTTP statuses and before/after counts. Inspect Git diff and source before staging. Preserve V1 and V2; verify `git diff --quiet 6f92d81 -- backend/src/main/resources/db/migration/V1__foundation.sql backend/src/main/resources/db/migration/V2__identity.sql`. No commit or push is required until review. Hosted CI, dependency scanning, public deployment, full account/grant management, resource-specific authorization, WebSockets and React integration remain outside the verified scope. Checkpoint 2 stays open until owner verification and review; do not begin checkpoint 3.
+Report local Maven totals, package build, migration/HTTP statuses and before/after counts. Inspect Git diff and source before staging. Preserve V1 and V2; verify `git diff --quiet 6f92d81 -- backend/src/main/resources/db/migration/V1__foundation.sql backend/src/main/resources/db/migration/V2__identity.sql`. No commit or push is required until review. Hosted CI, dependency scanning, public deployment, full account/grant management, resource-specific authorization, WebSockets and React integration remain outside the verified scope. Checkpoint 2 is formally accepted. Checkpoint 3 requires separate owner authorization; do not begin it yet.
 
 References: [Spring Security session persistence](https://docs.spring.io/spring-security/reference/servlet/authentication/session-management.html), [CSRF](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html), [Spring Boot SameSite configuration](https://docs.spring.io/spring-boot/reference/web/servlet.html).
