@@ -1,6 +1,6 @@
 # Checkpoint 3D — Account deactivation candidate
 
-**Current status (10 December 2026):** This guide is historical increment evidence. The complete 3A–3D candidate passed 73 tests, V1–V7 migrations and isolated packaged runtime verification; owner approved the technical review and final verification. Use [Checkpoint 3 verification record](checkpoint3-verification.md) for current evidence and restrictions. Do not reapply earlier patches or rerun bootstrap. Formal acceptance remains pending; checkpoint 4 is unopened. Earlier instructions and pending statements below describe their original increment gate only.
+**Current status (10 December 2026):** This guide is historical increment evidence. The complete 3A–3D candidate passed 73 tests, V1–V7 migrations and isolated packaged runtime verification; owner approved the technical review and final verification. Use [Checkpoint 3 verification record](checkpoint3-verification.md) for current evidence and restrictions. Do not reapply earlier patches or rerun bootstrap. The owner formally accepted checkpoint 3 on 10 December 2026 at implementation commit `acc432e0eeb56fe0cc8af32151b7dd737b3c4cb4`, with the documented findings and limitations; checkpoint 4 is unopened and requires separate authorization. Earlier instructions and pending statements below describe their original increment gate only.
 
 Owner verified 64/64 3C tests on 10 December 2026. This increment is not accepted. Apply only over the exact uncommitted 3C tree at accepted HEAD `263d9857cd53b783d368a81e8b58887836ef6eeb`.
 
