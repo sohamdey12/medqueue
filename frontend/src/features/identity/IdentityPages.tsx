@@ -1,18 +1,24 @@
-import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
-import { Link, Navigate, Outlet, useOutletContext } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { Link, Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom'
 import { PrivateQueryBoundary, useServices } from '../../app/providers'
 import type { Self } from '../../shared/api/contracts'
 import type { BrowserIdentity } from './session'
+import { usePrivateDraft } from './usePrivateDraft'
 
-type AccountContext = { identity: BrowserIdentity; self?: Self }
+import { WorkspaceLinks } from '../access/AccessPages'
+
+export type AccountContext = { identity: BrowserIdentity; self?: Self }
 export function IdentityLayout() {
   const { identity } = useServices()
   const view = useSyncExternalStore(identity.subscribe, identity.snapshot)
   const [entered, setEntered] = useState(false)
+  const { pathname } = useLocation()
+  // The layout survives focus rechecks; leaving a route discards its drafts.
+  useLayoutEffect(() => () => identity.clearDrafts(), [identity, pathname])
   useEffect(() => {
     void identity.refresh()
     setEntered(true)
-    const onFocus = () => { if (document.visibilityState !== 'hidden') void identity.refresh() }
+    const onFocus = () => { if (document.visibilityState !== 'hidden') void identity.refreshOnFocus() }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [identity])
@@ -50,13 +56,14 @@ export function AccessForm({ registration = false }: { registration?: boolean })
 
 export function Profile() {
   const { identity, self } = useOutletContext<AccountContext>()
+  const draft = usePrivateDraft('profile')
   if (!self) return <Navigate to="/login" replace />
-  return <><h1>Your profile</h1><p>{self.email}</p><p>Account type: {self.kind}</p>
+  return <><h1>Your profile</h1><p>{self.email}</p><p>Account type: {self.kind}</p><WorkspaceLinks self={self} />
     <form className="account-form" onSubmit={event => {
       event.preventDefault()
       void identity.rename(String(new FormData(event.currentTarget).get('displayName')))
     }}>
-      <label>Display name<input name="displayName" defaultValue={self.displayName} required maxLength={80} pattern=".*\S.*" /></label>
+      <label>Display name<input {...draft.field('displayName', self.displayName)} required maxLength={80} pattern=".*\S.*" /></label>
       <button>Save display name</button>
     </form><button onClick={identity.confirmActivity}>Confirm session activity</button> <button onClick={() => void identity.logout()}>Sign out</button></>
 }

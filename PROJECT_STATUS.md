@@ -1,6 +1,14 @@
 # Project status
 
-## Current gate - Phase 2 checkpoint 4B formally accepted, 10 December 2026
+## Current gate - Phase 2 checkpoint 4C formally accepted, 10 December 2026
+
+The owner formally accepted checkpoint 4C including 4C-R1 on 10 December 2026. The verified parent is `1116cad0186f1c03684d6d32342bde860377a3df` (tree `516d8ff8990fb66b4e753672412707e3bb7d4c2e`). The pre-acceptance R1 candidate tree is `44c6bf8b77b41b74b80080fe64056f87abee25d4` (121 paths, 12 changed relative to 4B, 109 protected 4B paths). The local verifier reported 145 passing automated tests (73 backend, 72 frontend, including 19 new corrective cases), locked install, dependency/advisory checks, strict TypeScript, production build, V1-V7 and executable JAR. The guarded application preserved 114 V2 files and an empty actual index. The owner reported all 12 corrective browser checks and all eight final live regression groups passing in the isolated R1 environment. The original form-reset defect is resolved in the tested scenarios. Local acceptance commit verification is pending; 4D requires separate authorization. [Implementation and acceptance criteria](docs/browser-administration.md).
+
+## Mandatory outstanding frontend quality requirements
+
+The owner requires a professional modern healthcare SaaS interface, consistent design system, responsive layouts and interactions, smooth purposeful animations, accessible reduced-motion alternatives, and measured performance optimization. The current visual design and perceived slowness are not accepted as final product quality. Establish baseline browser/API measurements and verify improvements while preserving all regression tests, backend authorization, session reconciliation, tenant isolation and secure draft handling. These requirements are mandatory before final portfolio readiness; implementation scope, sequencing and quantitative budgets require separate approval. No UI redesign or checkpoint 4D implementation is authorized by this acceptance.
+
+## Historical gate - Phase 2 checkpoint 4B formally accepted, 10 December 2026
 
 The owner approved the browser identity workflows after automated and live verification. Parent commit `4b83ac6661406373085782416c9d3445971e2341`, parent tree `4b8f30d76099d9f8dd008868fb282ed93e4e199d`. Before these acceptance edits, all 114 blobs matched POST-4B-VERIFIED-BLOBS.tsv and the candidate reproduced tree `04c8541790c38fa405035bb06f4d935fe9b5cd36`. The 11 changed paths leave 103 baseline files protected.
 

@@ -2,6 +2,8 @@ import { Link, NavLink, Outlet, Route, Routes } from 'react-router-dom'
 import { AccessForm, IdentityLayout, Profile } from '../features/identity/IdentityPages'
 import { SystemStatus } from './SystemStatus'
 
+import { HospitalWorkspace, Hospitals, Platform } from '../features/access/AccessPages'
+
 function Shell() {
   return <>
     <a className="skip" href="#content">Skip to content</a>
@@ -9,6 +11,7 @@ function Shell() {
       <nav aria-label="Main navigation">
         <NavLink to="/" end>Home</NavLink>
         <NavLink to="/system-status">System status</NavLink>
+        <NavLink to="/hospitals">Hospitals</NavLink>
         <NavLink to="/profile">My account</NavLink>
       </nav>
     </header>
@@ -31,7 +34,10 @@ export function App() {
   return <Routes><Route element={<Shell />}>
     <Route index element={<Home />} />
     <Route path="system-status" element={<SystemStatus />} />
+    <Route path="hospitals" element={<Hospitals />} />
     <Route element={<IdentityLayout />}>
+      <Route path="platform" element={<Platform />} />
+      <Route path="h/:hospitalId/workspace" element={<HospitalWorkspace />} />
       <Route path="login" element={<AccessForm />} />
       <Route path="register" element={<AccessForm registration />} />
       <Route path="profile" element={<Profile />} />

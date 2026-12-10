@@ -2,6 +2,7 @@ import { ApiClient, ApiProblem } from '../../shared/api/client'
 import { InvalidResponse, type Self } from '../../shared/api/contracts'
 import { TransportFailure } from '../../shared/api/problems'
 import { IdentityScope } from '../../app/scope'
+import { PrivateDrafts, type DraftField, type DraftKey } from './drafts'
 
 type View = { state: 'checking' | 'anonymous' | 'unavailable'; notice: string }
           | { state: 'member'; self: Self; notice: string }
@@ -24,6 +25,7 @@ export class BrowserIdentity {
   private listeners = new Set<() => void>()
   private writing = false
   private invalidated = false
+  private readonly drafts = new PrivateDrafts()
   constructor(private api: ApiClient, readonly scope: IdentityScope, private notifyPeers: () => void) {}
   snapshot = () => this.view
   subscribe = (listener: () => void) => {
@@ -34,44 +36,73 @@ export class BrowserIdentity {
     this.view = view
     this.listeners.forEach(listener => listener())
   }
-  private rotate() {
+  clearDrafts = () => this.drafts.clear()
+  readDraft(generation: number, key: DraftKey, field: DraftField) {
+    if (this.scope.isCurrent(generation) && this.view.state === 'member')
+      return this.drafts.read(this.view.self, key, field)
+  }
+  writeDraft(generation: number, key: DraftKey, field: DraftField, value: string) {
+    if (this.scope.isCurrent(generation) && this.view.state === 'member')
+      this.drafts.write(this.view.self, key, field, value)
+  }
+  forgetDraft(generation: number, key: DraftKey, fields: readonly DraftField[]) {
+    if (this.scope.isCurrent(generation) && this.view.state === 'member') this.drafts.forget(key, fields)
+  }
+  private rotate(preserveDrafts = false) {
+    if (!preserveDrafts) this.drafts.invalidate()
     this.api.clearSession()
     const { generation } = this.scope.rotate()
     this.publish({ state: 'checking', notice: '' })
     return generation
   }
-  private async resolve(generation: number, notice: string, userActivity = false) {
+  private async resolve(generation: number, notice: string, userActivity = false, noticeOwner?: string) {
     let next: View
     try {
       const self = await (userActivity ? this.api.confirmActivity() : this.api.me())
-      next = { state: 'member', self, notice }
+      next = { state: 'member', self, notice: noticeOwner && self.id !== noticeOwner ? '' : notice }
     } catch (error) {
       next = error instanceof ApiProblem && error.status === 401
-        ? { state: 'anonymous', notice }
-        : { state: 'unavailable', notice: notice || 'Your session could not be checked.' }
+        ? { state: 'anonymous', notice: noticeOwner ? '' : notice }
+        : { state: 'unavailable', notice: (!noticeOwner && notice) || 'Your session could not be checked.' }
     }
-    if (this.scope.isCurrent(generation) && !this.invalidated) this.publish(next)
+    if (this.scope.isCurrent(generation) && !this.invalidated) {
+      this.drafts.reconcile(next.state === 'member' ? next.self : undefined)
+      this.publish(next)
+    }
   }
   refresh = async () => {
+    this.drafts.invalidate()
     if (this.writing) { this.invalidated = true; return }
     await this.resolve(this.rotate(), '')
+  }
+  // Only ordinary focus rechecks retain drafts. Explicit retry, peer invalidation,
+  // activity confirmation and all mutations use the original discard path.
+  refreshOnFocus = async () => {
+    if (this.writing) { this.invalidated = true; return }
+    await this.resolve(this.rotate(true), '')
   }
   confirmActivity = async () => {
     if (this.writing || this.view.state !== 'member') return
     await this.resolve(this.rotate(), '', true)
   }
-  private async change(required: 'member' | 'anonymous', command: () => Promise<unknown>, success: string, broadcast = false) {
+  private async change(required: 'member' | 'anonymous', command: () => Promise<unknown>, success: string | (() => string), broadcast = false, noticeOwner?: string) {
     if (this.writing || this.view.state !== required) return
     this.writing = true
     this.rotate()
     try {
       let notice: string
-      try { await command(); notice = success }
-      catch (error) { notice = failureMessage(error) }
+      try { await command(); notice = typeof success === 'function' ? success() : success }
+      catch (error) {
+        const uncertain = ((error instanceof TransportFailure || error instanceof InvalidResponse) && error.mutationOutcomeUnknown)
+          || (error instanceof ApiProblem && error.status >= 500)
+        notice = noticeOwner && uncertain
+          ? 'The change may have completed. Verify the hospital or staff record before submitting again.'
+          : failureMessage(error)
+      }
       if (broadcast) this.notifyPeers()
       do {
         this.invalidated = false
-        await this.resolve(this.rotate(), notice)
+        await this.resolve(this.rotate(), notice, false, noticeOwner)
       } while (this.invalidated)
     } finally { this.writing = false }
   }
@@ -83,6 +114,15 @@ export class BrowserIdentity {
   }
   rename(displayName: string) {
     return this.change('member', () => this.api.updateProfile(displayName), 'Display name saved.')
+  }
+  administer(hospital: string | undefined, command: () => Promise<string>) {
+    if (this.view.state !== 'member') return
+    const self = this.view.self
+    const permitted = hospital === undefined ? self.kind === 'SUPER_ADMIN'
+      : self.kind === 'STAFF' && self.memberships.some(m => m.hospitalId === hospital && m.role === 'HOSPITAL_ADMIN')
+    if (!permitted) return
+    let receipt = ''
+    return this.change('member', async () => { receipt = await command() }, () => receipt, true, self.id)
   }
   logout() { return this.change('member', () => this.api.logout(), '', true) }
 }
