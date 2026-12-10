@@ -26,6 +26,10 @@ Open [MedQueue locally](http://localhost:8080). Choose **Check connection** to r
 
 The backend builds with `backend\mvnw.cmd verify` on Windows or `sh backend/mvnw verify` on Linux. The wrapper retrieves Apache Maven 3.9.16 on first use. For a standalone frontend build, run `npm ci` and `npm run build` in frontend/ using the committed lockfile. The verified production build uses the Linux Docker builder. CI builds both images, then checks HTML, readiness, a Problem Details response and the Flyway history row. [Initial OpenAPI contract](docs/openapi.json)
 
+## Checkpoint 4D browser verification (candidate)
+
+The accepted 4C-R1 implementation includes registration, login, profile, hospital administration and secure draft preservation. The separate `e2e/` package adds pinned Chromium browser regression tests and guarded isolation checks without changing application dependencies. Follow [the 4D verification guide](docs/checkpoint4d-verification.md) and the candidate's external guarded verifier; do not run these write-capable tests against a normal development or shared database. The full runtime verification is pending.
+
 ## Planned demonstration
 
 1. A patient finds a doctor, books a dated slot and can cancel or reschedule.

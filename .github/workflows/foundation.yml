@@ -41,3 +41,37 @@ jobs:
       - name: Stop ephemeral CI stack
         if: always()
         run: docker compose down
+  browser:
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.23.0'
+          package-manager-cache: false
+      - name: Verify retained frontend regressions, locked dependencies and production build
+        working-directory: frontend
+        run: |
+          npm ci --strict-peer-deps --engine-strict --no-fund --no-audit
+          npm audit --audit-level=high
+          npm run typecheck
+          npm test -- --pool=forks --isolate --no-file-parallelism --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=/tmp/medqueue-vitest.json
+          node -e 'const r=require("/tmp/medqueue-vitest.json"); if(r.numTotalTests!==72||r.numPassedTests!==72||r.numFailedTests!==0||r.numPendingTests!==0||r.numTodoTests!==0) process.exit(1); console.log("PASS: 72 frontend tests");'
+          npm run build
+      - name: Install isolated pinned browser verification tooling
+        working-directory: e2e
+        run: |
+          npm ci --strict-peer-deps --engine-strict --no-fund --no-audit
+          npm audit --audit-level=high
+          npm run test:guards
+          npm run list
+          node node_modules/@playwright/test/cli.js install --with-deps chromium
+      - name: Verify real browser journeys using a fresh loopback-only Compose project
+        working-directory: e2e
+        run: npm run verify -- --ci
+      # This hosted job uses its own ephemeral runner. No deployment, external secrets,
+      # or cleanup of an owner's local resources; only sanitized case results enter CI logs.
