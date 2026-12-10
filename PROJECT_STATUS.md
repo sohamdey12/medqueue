@@ -1,6 +1,10 @@
 # Project status
 
-## Current gate - Phase 2 checkpoint 4D including R1 formally accepted, 10 December 2026
+## Current gate - FQ-1 formally accepted, 11 December 2026
+
+Owner accepted the external baseline measurement and UX audit at commit `3c845dcab65302a233a3d0546edf874233ec00d3`, tree `37a783e4484f2245b9635931d9e584f30793b7fc`. See [FQ-1 evidence and acceptance](docs/fq1-baseline-acceptance.md) for 162 retained regression tests, four toolkit tests, 180 browser, 900 API and 90 interaction samples, 63 screenshots, ten owner-reported manual passes and limitations. 29 of 32 measured budget checks pass; three mobile LCP misses and two unmeasured budgets remain. Profile overflow at 320px and small controls require correction. The owner explicitly rejects current visual quality, lack of smoothness and animations as final product quality. Professional design system, good-looking responsive interfaces, purposeful high-quality animations with reduced-motion alternatives, accessibility and measured mobile optimization remain mandatory. FQ-1 documentation preview only; no FQ-2, Phase 3, staging, commit, push, deployment or cleanup authorized. The previous 4D acceptance commit is verified; historical pending statements below describe earlier gates.
+
+## Historical gate - Phase 2 checkpoint 4D including R1 formally accepted, 10 December 2026
 
 The owner formally accepted Phase 2 checkpoint 4D including R1 on 10 December 2026 after full local verification and guarded application. The accepted parent remains `c4da93121760ea172a095b560970dcda5cc95457`, tree `03f1f2f3c82e327026a42491ee4e095674b540eb` (121 paths), until a separately reviewed local commit. The original 4D candidate tree `0c2d6e60239e034006291069af0402e996a491f2` passed 161/162 tests; the facility lifecycle test failed on an ambiguous Operation locator. R1 replaces it with an exact semantic combobox locator without changing assertions, production code or dependencies. Verified and applied R1 tree `e2b12e46d8607da3a83c25619797c3de62238524` has 134 paths, 17 changes relative to 4C, 117 protected baseline paths and 133 protected original 4D paths before acceptance documentation edits.
 
