@@ -1,29 +1,5 @@
-:root {
-  font-family: "Source Sans 3", system-ui, sans-serif;
-  color: #17383a;
-  background: #f4f8f7;
-}
-body { margin: 0; }
-main { max-width: 52rem; margin: auto; padding: 2rem clamp(1rem, 5vw, 4rem); }
-header { font-size: 1.3rem; font-weight: 700; color: #146455; }
-section { margin-top: 3rem; padding: clamp(1rem, 4vw, 3rem); background: white; border: 1px solid #ccdbd6; border-radius: .75rem; }
-h1 { margin-top: 0; font-size: clamp(2rem, 6vw, 3rem); }
-p { line-height: 1.6; }
-button { padding: .7rem 1rem; color: white; background: #166152; border: 0; border-radius: .35rem; font: inherit; cursor: pointer; }
-button:focus-visible { outline: 3px solid #00438a; outline-offset: 3px; }
-button:disabled { opacity: .7; cursor: wait; }
-.shell-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem clamp(1rem, 5vw, 4rem); background: white; border-bottom: 1px solid #ccdbd6; }
-.shell-header nav { display: flex; flex-wrap: wrap; gap: 1rem; font-size: 1rem; }
-a { color: #0b5c50; text-underline-offset: .2em; }
-a:focus-visible { outline: 3px solid #00438a; outline-offset: 3px; }
-.brand { font-weight: 700; text-decoration: none; }
-a[aria-current="page"] { font-weight: 700; }
-.skip { position: absolute; left: 1rem; top: -5rem; background: white; padding: .7rem; z-index: 1; }
-.skip:focus { top: .5rem; }
-.eyebrow { font-size: .85rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
-
-.account-form { display: grid; gap: 1rem; max-width: 25rem; margin-bottom: 1.25rem; }
-.account-form label { display: grid; gap: .35rem; font-weight: 600; }
-.account-form input { padding: .65rem; border: 1px solid #69847e; border-radius: .35rem; font: inherit; }
-.account-form input:focus-visible { outline: 3px solid #00438a; outline-offset: 2px; }
-.account-form button { justify-self: start; }
+@import './shared/styles/tokens.css';
+@import './shared/styles/base.css';
+@import './shared/styles/components.css';
+@import './shared/styles/layout.css';
+@import './shared/styles/motion.css';

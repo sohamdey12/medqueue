@@ -5,7 +5,9 @@ import { useServices } from '../../app/providers'
 import { ApiProblem } from '../../shared/api/client'
 import { roles, type Role, type Self, type SubordinateRole } from '../../shared/api/contracts'
 import type { AccountContext } from '../identity/IdentityPages'
+import { Button, Feedback, Panel } from '../../shared/ui/Primitives'
 import { GrantForm, PlatformForms, ConfirmCommand } from './Commands'
+import { usePrivateDraft } from '../identity/usePrivateDraft'
 
 export const roleName: Record<Role, string> = {
   DOCTOR: 'Doctor', CLINICAL_STAFF: 'Clinical staff', RECEPTIONIST: 'Receptionist', HOSPITAL_ADMIN: 'Hospital administrator',
@@ -18,26 +20,26 @@ export function WorkspaceLinks({ self }: { self: Self }) {
   return <nav aria-label="Hospital workspaces"><h2>Your hospitals</h2>
     {hospitals.length === 0 && <p>No active hospital memberships.</p>}
     <ul>{hospitals.map(h => <li key={h}><Link to={`/h/${h}/workspace`}>Hospital {h}</Link>
-      {' â€” '}{self.memberships.filter(m => m.hospitalId === h).map(m => roleName[m.role]).join(', ')}</li>)}</ul>
+      {' — '}{self.memberships.filter(m => m.hospitalId === h).map(m => roleName[m.role]).join(', ')}</li>)}</ul>
   </nav>
 }
 
 function Paging({ page, total, select }: { page: number; total: number; select: (page: number) => void }) {
-  return <nav aria-label="Results pages"><button disabled={!page} onClick={() => select(page - 1)}>Previous</button>
-    {' '}Page {page + 1}{' '}<button disabled={(page + 1) * 20 >= total} onClick={() => select(page + 1)}>Next</button></nav>
+  return <nav aria-label="Results pages"><Button variant="secondary" disabled={!page} onClick={() => select(page - 1)}>Previous</Button>
+    {' '}Page {page + 1}{' '}<Button variant="secondary" disabled={(page + 1) * 20 >= total} onClick={() => select(page + 1)}>Next</Button></nav>
 }
 
 export function Hospitals() {
   const { api } = useServices()
   const [page, select] = useState(0)
-  const result = useQuery({ queryKey: ['hospitals', page], queryFn: ({ signal }) => api.hospitals(page, 20, { signal }) })
-  return <section><h1>Active hospitals</h1>
-    {result.isPending ? <p role="status">Loading hospitalsâ€¦</p> : result.isError
-      ? <><p role="alert">Hospital directory unavailable.</p><button onClick={() => void result.refetch()}>Retry directory</button></>
+  const result = useQuery({ queryKey: ['hospitals', page], staleTime: 30_000, refetchOnMount: 'always', queryFn: ({ signal }) => api.hospitals(page, 20, { signal }) })
+  return <Panel className="mq-public-enter"><div className="mq-section-heading"><div><p className="eyebrow">Care directory</p><h1>Active hospitals</h1></div><Button variant="secondary" disabled={result.isFetching} onClick={() => void result.refetch()}>Refresh directory</Button></div>
+    {result.isPending ? <Feedback tone="loading">Loading hospitals…</Feedback> : result.isError
+      ? <><Feedback tone="error">Hospital directory unavailable.</Feedback><Button onClick={() => void result.refetch()}>Retry directory</Button></>
       : <>{!result.data.items.length && <p>No active hospitals on this page.</p>}
-        <ul>{result.data.items.map(h => <li key={h.id}><strong>{h.name}</strong> Â· {h.zoneId}<br/>Hospital ID: {h.id}</li>)}</ul>
+        <ul className="mq-record-grid">{result.data.items.map(h => <li key={h.id}><strong>{h.name}</strong> · {h.zoneId}<br/>Hospital ID: {h.id}</li>)}</ul>
         <Paging page={page} total={result.data.total} select={select} /></>}
-  </section>
+  </Panel>
 }
 
 export function Platform() {
@@ -62,22 +64,24 @@ export function HospitalWorkspace() {
 
 function Roster({ hospital }: { hospital: string }) {
   const { api, identity } = useServices()
-  const [page, select] = useState(0)
-  const [role, setRole] = useState<Role>()
+  const draft = usePrivateDraft(`roster:${hospital}`)
+  const [page, setPage] = useState(() => { const value = Number(draft.read('page', '0')); return Number.isSafeInteger(value) && value >= 0 && value <= 2147483647 ? value : 0 })
+  const [role, setRole] = useState<Role | undefined>(() => { const value = draft.read('filter'); return roles.find(r => r === value) })
+  const select = (value: number) => { draft.write('page', String(value)); setPage(value) }
   const result = useQuery({ queryKey: ['roster', hospital, page, role ?? 'all'],
     queryFn: ({ signal }) => api.roster(hospital, page, 20, role, { signal }) })
   // A server denial or unreadable roster must not leave an eligible draft behind.
   useLayoutEffect(() => { if (result.isError) identity.clearDrafts() }, [identity, result.isError])
-  if (result.error instanceof ApiProblem && result.error.status === 401) return <><p role="alert">Your session needs verification.</p>
-    <button onClick={identity.refresh}>Check session again</button></>
-  if (result.isError) return <><p role="alert">{result.error instanceof ApiProblem ? result.error.message : 'Roster unavailable.'}</p>
-    <button onClick={() => void result.refetch()}>Retry roster</button></>
+  if (result.error instanceof ApiProblem && result.error.status === 401) return <><Feedback tone="error">Your session needs verification.</Feedback>
+    <Button onClick={identity.refresh}>Check session again</Button></>
+  if (result.isError) return <><Feedback tone="error">{result.error instanceof ApiProblem ? result.error.message : 'Roster unavailable.'}</Feedback>
+    <Button onClick={() => void result.refetch()}>Retry roster</Button></>
   return <><h3>Staff roster</h3><label>Filter by role <select value={role ?? ''} onChange={e => {
-    setRole(e.target.value as Role || undefined); select(0)
+    draft.write('filter', e.target.value); setRole(e.target.value as Role || undefined); select(0)
   }}><option value="">All roles</option>{roles.map(r => <option key={r} value={r}>{roleName[r]}</option>)}</select></label>
-    {result.isPending ? <p role="status">Loading rosterâ€¦</p> : <>
+    {result.isPending ? <Feedback tone="loading">Loading roster…</Feedback> : <>
       {!result.data.items.length && <p>No matching staff on this page.</p>}
-      <ul>{result.data.items.map(m => <li key={m.userId + m.role}>{m.displayName} Â· {roleName[m.role]} Â· {m.active ? 'Active' : 'Inactive'}
+      <ul className="mq-roster-list">{result.data.items.map(m => <li key={m.userId + m.role}>{m.displayName} · {roleName[m.role]} · {m.active ? 'Active' : 'Inactive'}
         {m.active && m.role !== 'HOSPITAL_ADMIN' && <ConfirmCommand hospital={hospital} label={`Revoke ${roleName[m.role]} for ${m.displayName} (${m.userId})`}
           action={() => api.revokeStaff(hospital, m.userId, m.role as SubordinateRole)} />}
       </li>)}</ul><Paging page={page} total={result.data.total} select={select} />

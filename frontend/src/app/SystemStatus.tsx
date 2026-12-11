@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Button, Feedback, Panel } from '../shared/ui/Primitives'
 
 type Connection = 'checking' | 'ready' | 'unavailable'
 
@@ -34,14 +35,14 @@ export function SystemStatus() {
   }
   return (
     <div>
-      <section aria-labelledby="heading">
+      <Panel className="mq-public-enter" aria-labelledby="heading">
         <h1 id="heading">System status</h1>
-        <p role="status">{message[connection]}</p>
-        <button disabled={connection === 'checking'} onClick={() => {
+        <Feedback tone={connection === 'checking' ? 'loading' : connection === 'ready' ? 'success' : 'info'}>{message[connection]}</Feedback>
+        <Button disabled={connection === 'checking'} onClick={() => {
           setConnection('checking')
           setAttempt(value => value + 1)
-        }}>Check connection</button>
-      </section>
+        }}>Check connection</Button>
+      </Panel>
     </div>
   )
 }

@@ -5,6 +5,8 @@ import type { Self } from '../../shared/api/contracts'
 import type { BrowserIdentity } from './session'
 import { usePrivateDraft } from './usePrivateDraft'
 
+import { Button, Feedback, Panel } from '../../shared/ui/Primitives'
+import { WorkspaceFrame } from '../../app/Shell'
 import { WorkspaceLinks } from '../access/AccessPages'
 
 export type AccountContext = { identity: BrowserIdentity; self?: Self }
@@ -22,11 +24,18 @@ export function IdentityLayout() {
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [identity])
-  if (!entered || view.state === 'checking') return <section aria-busy="true"><p role="status">Checking your sessionâ€¦</p></section>
-  if (view.state === 'unavailable') return <section><h1>Account unavailable</h1><p role="alert">{view.notice}</p><button onClick={identity.refresh}>Check session again</button></section>
-  const body = <>{view.notice && <p role="status">{view.notice}</p>}<Outlet context={{ identity, self: view.state === 'member' ? view.self : undefined }} /></>
-  return <section>{view.state === 'member'
-    ? <PrivateQueryBoundary snapshot={identity.scope.current()}>{body}</PrivateQueryBoundary> : body}</section>
+  if (!entered || view.state === 'checking') {
+    const workspace = pathname === '/profile' || pathname === '/platform' || /^\/h\/[^/]+\/workspace\/?$/.test(pathname)
+    return <div className={workspace ? 'mq-workspace mq-checking' : 'mq-checking'}>
+      {workspace && <div className="mq-neutral-rail" aria-hidden="true"><span/><span/><span/></div>}
+      <Panel aria-busy="true" className={workspace ? 'mq-workspace-content mq-neutral-content' : 'mq-session-panel mq-neutral-content'}><Feedback tone="loading">Checking your session…</Feedback><div className="mq-skeleton" aria-hidden="true"><span/><span/><span/></div></Panel>
+    </div>
+  }
+  if (view.state === 'unavailable') return <Panel className="mq-session-panel"><h1>Account unavailable</h1><Feedback tone="error">{view.notice}</Feedback><Button onClick={identity.refresh}>Check session again</Button></Panel>
+  const body = <>{view.notice && <Feedback>{view.notice}</Feedback>}<Outlet context={{ identity, self: view.state === 'member' ? view.self : undefined }} /></>
+  return view.state === 'member'
+    ? <PrivateQueryBoundary snapshot={identity.scope.current()}><WorkspaceFrame self={view.self}>{body}</WorkspaceFrame></PrivateQueryBoundary>
+    : <Panel className="mq-auth-panel">{body}</Panel>
 }
 
 export function AccessForm({ registration = false }: { registration?: boolean }) {
@@ -49,7 +58,7 @@ export function AccessForm({ registration = false }: { registration?: boolean })
       <label>Password<input name="password" type="password" autoComplete={registration ? 'new-password' : 'current-password'}
         minLength={registration ? 12 : 1} maxLength={128} required /></label>
       {registration && <small>Use 12 to 128 characters.</small>}
-      <button>{registration ? 'Register as a patient' : 'Sign in'}</button>
+      <Button>{registration ? 'Register as a patient' : 'Sign in'}</Button>
     </form>
     <Link to={registration ? '/login' : '/register'}>{registration ? 'Sign in' : 'Create a patient account'}</Link></>
 }
@@ -64,6 +73,6 @@ export function Profile() {
       void identity.rename(String(new FormData(event.currentTarget).get('displayName')))
     }}>
       <label>Display name<input {...draft.field('displayName', self.displayName)} required maxLength={80} pattern=".*\S.*" /></label>
-      <button>Save display name</button>
-    </form><button onClick={identity.confirmActivity}>Confirm session activity</button> <button onClick={() => void identity.logout()}>Sign out</button></>
+      <Button>Save display name</Button>
+    </form><Button variant="secondary" onClick={identity.confirmActivity}>Confirm session activity</Button> <Button variant="secondary" onClick={() => void identity.logout()}>Sign out</Button></>
 }

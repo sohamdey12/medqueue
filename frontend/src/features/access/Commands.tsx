@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Button } from '../../shared/ui/Primitives'
 import { useServices } from '../../app/providers'
 import { usePrivateDraft } from '../identity/usePrivateDraft'
 import type { DraftField } from '../identity/drafts'
@@ -14,9 +15,9 @@ export function ConfirmCommand({ hospital, label, action }: { hospital: string; 
   const [confirm, setConfirm] = useState(false)
   const { identity } = useServices()
   return confirm ? <div role="group" aria-label="Confirm change"><p>{label}?</p>
-    <button onClick={() => void identity.administer(hospital, async () => { await action(); return 'Change saved.' })}>Confirm change</button>
-    {' '}<button onClick={() => setConfirm(false)}>Cancel</button></div>
-    : <button onClick={() => setConfirm(true)}>{label}</button>
+    <Button variant="danger" onClick={() => void identity.administer(hospital, async () => { await action(); return 'Change saved.' })}>Confirm change</Button>
+    {' '}<Button variant="secondary" onClick={() => setConfirm(false)}>Cancel</Button></div>
+    : <Button variant="secondary" onClick={() => setConfirm(true)}>{label}</Button>
 }
 
 export function GrantForm({ hospital }: { hospital?: string }) {
@@ -51,7 +52,7 @@ export function GrantForm({ hospital }: { hospital?: string }) {
       <label>Staff display name<input required maxLength={80} {...draft.field('displayName')} /></label>
       <label>Staff email<input type="email" required maxLength={254} {...draft.field('email')} /></label>
       <label>Initial password<input type="password" required minLength={12} maxLength={128} name="password" autoComplete="new-password" /></label></>}
-    <label><input type="checkbox" required /> I confirm this hospital and grant.</label><button>Grant access</button></form>
+    <label><input type="checkbox" required /> I confirm this hospital and grant.</label><Button>Grant access</Button></form>
 }
 
 const operations = {
@@ -92,6 +93,6 @@ export function PlatformForms() {
       {(operation === 'create' || operation === 'rename') && <label>Hospital name<input {...draft.field('name')} maxLength={120} required /></label>}
       {operation === 'create' && <label>IANA time zone<input {...draft.field('zone')} required placeholder="Asia/Kolkata" /></label>}
       {(operation === 'revoke' || operation === 'deactivate') && <IdField name="account" label="Account ID" draft={draft} />}
-      <label><input type="checkbox" required /> I confirm the selected operation and target.</label><button>{operations[operation]}</button>
+      <label><input type="checkbox" required /> I confirm the selected operation and target.</label><Button variant={operation === 'retire' || operation === 'revoke' || operation === 'deactivate' ? 'danger' : 'primary'}>{operations[operation]}</Button>
     </form><GrantForm /></>
 }

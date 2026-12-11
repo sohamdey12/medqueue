@@ -1,0 +1,50 @@
+button, .mq-main-nav a, .mq-workspace-rail nav a, input, select { transition: background-color var(--mq-motion-fast) var(--mq-ease), color var(--mq-motion-fast) var(--mq-ease), border-color var(--mq-motion-fast) var(--mq-ease), transform var(--mq-motion-fast) var(--mq-ease); }
+@media (hover: hover) and (pointer: fine) {
+  button:not(:disabled):hover { background: var(--mq-primary-hover); transform: translateY(-1px); }
+  .mq-button--secondary:not(:disabled):hover { background: var(--mq-tint); }
+  .mq-button--danger:not(:disabled):hover { background: #912018; }
+  .mq-main-nav a:hover { color: var(--mq-primary); background: var(--mq-tint); }
+  .mq-workspace-rail nav a:hover { background: #245358; }
+}
+button:not(:disabled):active { transform: scale(.98); }
+input:not([type=checkbox]):focus, select:focus { border-color: var(--mq-primary); }
+/* Public entry only: never delay removal of a private identity or animate it out. */
+.mq-public-enter { animation: mq-enter var(--mq-motion) var(--mq-ease) both; }
+.mq-spinner { animation: mq-spin 900ms linear infinite; }
+@keyframes mq-enter { from { opacity: .55; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes mq-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  button:not(:disabled):hover, button:not(:disabled):active { transform: none; }
+}
+
+/* Public-only entrance motion; no private content exit/entrance replay on revalidation. */
+.mq-stagger { animation: mq-enter 420ms var(--mq-ease) backwards; }
+.mq-stagger:nth-child(2) { animation-delay: 75ms; }
+.mq-stagger:nth-child(3) { animation-delay: 150ms; }
+.mq-art-tile { animation: mq-enter 600ms var(--mq-ease) both; }
+.mq-art-top { animation-delay: 120ms; }
+.mq-art-bottom { animation-delay: 200ms; }
+.mq-record-grid li:nth-child(-n+6) { animation: mq-enter 360ms var(--mq-ease) both; }
+.mq-record-grid li:nth-child(2) { animation-delay: 45ms; }
+.mq-record-grid li:nth-child(3) { animation-delay: 90ms; }
+.mq-record-grid li:nth-child(4) { animation-delay: 135ms; }
+.mq-record-grid li:nth-child(5) { animation-delay: 180ms; }
+.mq-record-grid li:nth-child(6) { animation-delay: 225ms; }
+.mq-main-nav a[aria-current=page]::after { animation: mq-nav-in 280ms var(--mq-ease) both; transform-origin:center; }
+@keyframes mq-nav-in { from { transform:scaleX(.2); } to { transform:scaleX(1); } }
+.mq-action-link, .mq-home-cards .mq-panel { transition: transform 180ms var(--mq-ease), box-shadow 180ms var(--mq-ease), background-color 180ms var(--mq-ease); }
+@media(hover:hover) and (pointer:fine) {
+ .mq-action-link:hover { transform:translateY(-2px); box-shadow:0 6px 18px #082d3b30; }
+ .mq-action-link--outline:hover { background:#ffffff15; }
+ .mq-home-cards .mq-panel:hover { transform:translateY(-3px); box-shadow:0 12px 30px #112e3b18; }
+}
+.mq-action-link:active { transform:scale(.97); }
+.mq-skeleton span { animation:mq-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes mq-pulse { from { opacity:.45; } to { opacity:1; } }
+@media(prefers-reduced-motion:reduce) {
+ .mq-action-link:hover, .mq-action-link:active, .mq-home-cards .mq-panel:hover { transform:none; }
+}
+
+.mq-route-track span { animation: mq-route-in 480ms var(--mq-ease) both; }
+@keyframes mq-route-in { from { transform:scaleX(0); } to { transform:scaleX(1); } }
