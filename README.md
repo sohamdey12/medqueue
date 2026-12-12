@@ -1,6 +1,6 @@
 # MedQueue
 
-Hospital appointment and patient queue management — Java full-stack portfolio project.
+Hospital appointment and patient queue management — Java full-stack project.
 
 MedQueue connects patients, receptionists, doctors and hospital administrators in a single application. Patients book a published consultation slot, check in and observe their queue token, position and estimated wait. Doctors call, start and complete consultations; authorized staff handle scheduling and missed appointments.
 
