@@ -109,7 +109,7 @@ public class ScheduleService {
         identityWrites.lockPrivilegedIdentityWrites(); var actor=current(session); var scope=schedules.scope(id).orElseThrow(()->denied("NOT_FOUND"));
         String role=manager(actor,scope.hospitalId(),scope.doctorId());
         if (scope.state().equals("CLOSED")) return;
-        if (!scope.startsAt().toInstant().isAfter(clock.instant())) throw denied("INVALID_STATE");
+        if (!scope.startsAt().toInstant().isAfter(clock.instant()) && scope.endsAt().toInstant().isAfter(clock.instant())) throw denied("INVALID_STATE");
         try { schedules.retire(id); } catch (org.springframework.dao.DataAccessException e) { if (state(e,"MQ001")) throw denied("UNRESOLVED_VISITS"); throw e; }
         audit(actor,role,scope.hospitalId(),"RETIRE_SESSION","SESSION",id,"OPEN","CLOSED");
     }

@@ -113,7 +113,7 @@ class SchedulingController {
     }
     @PostMapping("/sessions/{s}/queue/{a}")
     Object queueAdvance(@PathVariable("s") String s,@PathVariable("a") String a,HttpServletRequest req,HttpServletResponse res) throws IOException {
-        return handle(req,res,()->{var b=body(req,Set.of("action"));return queue.advance(actor(req),id(s),id(a),string(b,"action"));});
+        return handle(req,res,()->{var b=body(req,Set.of("action"));String action=string(b,"action");if(action.equals("absent")){queue.absent(actor(req),id(s),id(a));res.setStatus(204);return null;}return queue.advance(actor(req),id(s),id(a),action);});
     }
     private static UUID id(String raw) { return ProvisioningInput.uuid(raw); }
     private static UUID optionalId(HttpServletRequest req,String key) { var raw=req.getParameter(key); return raw==null?null:id(raw); }

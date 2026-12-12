@@ -1283,6 +1283,31 @@ class BrowserAuthenticationIT {
             assertEquals(4,owner.queryForObject("SELECT count(*) FROM medqueue.queue_event WHERE appointment_id=?",Integer.class,UUID.fromString(id)));
         } finally {TIME.set(saved);}
     }
+    @Test void endedSessionRequiresExplicitResolutionWithoutArtificialToken() throws Exception {
+        UUID h=directoryHospital(true);Fixture local=directoryAccount("STAFF",true), doctor=directoryAccount("STAFF",true), other=directoryAccount("STAFF",true), patient=directoryAccount("PATIENT",true);
+        directoryGrant(h,local,"HOSPITAL_ADMIN",true);directoryGrant(h,doctor,"DOCTOR",true);directoryGrant(h,other,"DOCTOR",true);
+        Session admin=csrf(authenticated(local)), clinician=csrf(authenticated(doctor)), outsider=csrf(authenticated(other)), a=csrf(authenticated(patient));
+        UUID dep=scheduleDepartment(admin,h,"Medicine");scheduleAssignment(admin,h,doctor.id(),dep);
+        var published=provision(admin,"POST","/hospitals/"+h+"/sessions",scheduleBody(doctor.id(),scheduleDay(),"09:00","10:00"));assertEquals(201,published.statusCode());
+        UUID sid=UUID.fromString(body(published).path("id").asText());var booked=book(a,sid,1,UUID.randomUUID());assertEquals(201,booked.statusCode());String id=body(booked).path("id").asText();
+        String path="/sessions/"+sid+"/queue/"+id, absent="{\"action\":\"absent\"}";
+        problem(provision(clinician,"POST",path,absent),409,"INVALID_STATE");
+        problem(provision(outsider,"POST",path,absent),404,"NOT_FOUND");
+        Instant saved=TIME.get();try {
+            TIME.set(Instant.now());clinician=csrf(authenticated(doctor));a=csrf(authenticated(patient));
+            owner.update("UPDATE medqueue.consultation_session SET starts_at=now()-interval '61 minutes',ends_at=now()-interval '1 minute' WHERE id=?",sid);
+            problem(provision(clinician,"POST","/sessions/"+sid+"/retire",null),409,"UNRESOLVED_VISITS");
+            var view=request("GET","/sessions/"+sid+"/queue",clinician.cookie(),null,null,null,null,false);
+            assertEquals(200,view.statusCode());assertEquals(id,body(view).path("uncheckedIn").get(0).asText());
+            assertEquals(204,provision(clinician,"POST",path,absent).statusCode());
+            assertEquals(204,provision(clinician,"POST",path,absent).statusCode());
+            var own=request("GET","/appointments/"+id+"/queue",a.cookie(),null,null,null,null,false);
+            assertEquals(200,own.statusCode());assertEquals("NO_SHOW",body(own).path("appointmentStatus").asText());assertEquals(0,body(own).path("entries").size());assertEquals(0,body(own).path("uncheckedIn").size());
+            assertEquals(0,owner.queryForObject("SELECT count(*) FROM medqueue.queue_entry WHERE appointment_id=?",Integer.class,UUID.fromString(id)));
+            assertEquals(1,owner.queryForObject("SELECT count(*) FROM medqueue.queue_event WHERE appointment_id=? AND state='NO_SHOW'",Integer.class,UUID.fromString(id)));
+            assertEquals(204,provision(clinician,"POST","/sessions/"+sid+"/retire",null).statusCode());
+        } finally {TIME.set(saved);}
+    }
     private HttpResponse<String> keyed(Session actor,String path,Map<String,Object> payload,UUID key) throws Exception {
         return http.send(HttpRequest.newBuilder(URI.create(base+API+path)).timeout(Duration.ofSeconds(20)).header("Cookie",actor.cookie()).header("Origin",ORIGIN).header(actor.header(),actor.token()).header("Idempotency-Key",key.toString()).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build(),HttpResponse.BodyHandlers.ofString());
     }

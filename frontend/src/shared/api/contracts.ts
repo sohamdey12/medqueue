@@ -76,4 +76,4 @@ export const queueEntry: Decoder<QueueEntry> = v => {
   if(token<1||token>288||ahead>287||estimatedMinutes>34440) return fail()
   return {appointmentId:uuid(o.appointmentId),token,state,ahead,estimatedMinutes}
 }
-export const queueView: Decoder<{sessionId:string;entries:QueueEntry[]}> = v => {const o=record(v);return {sessionId:uuid(o.sessionId),entries:array(o.entries,queueEntry)}}
+export const queueView: Decoder<{sessionId:string;entries:QueueEntry[];uncheckedIn:string[];appointmentStatus:Appointment['status']|null}> = v => {const o=record(v);return {sessionId:uuid(o.sessionId),entries:array(o.entries,queueEntry),uncheckedIn:array(o.uncheckedIn,uuid),appointmentStatus:o.appointmentStatus===null?null:(['CONFIRMED','CANCELLED','COMPLETED','NO_SHOW'] as const).find(x=>x===o.appointmentStatus)??fail()}}

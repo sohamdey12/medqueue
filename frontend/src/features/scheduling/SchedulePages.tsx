@@ -90,10 +90,15 @@ function StaffSchedule({hospital:h,actor,admin,doctor,receptionist}:{hospital:st
       {!sessions.data?.items.length&&<p>No sessions on this date.</p>}
       <ul className="mq-roster-list">{sessions.data?.items.map(s=><li key={s.id}><strong>{localTime(s.startsAt,s.zoneId)} — {localTime(s.endsAt,s.zoneId)}</strong><p>{s.queueState} · {s.slotMinutes} min per slot</p><small>Doctor ID: {s.doctorId}</small>{receptionist&&<p>Session ID: {s.id}</p>}
         {doctor&&s.doctorId===actor&&s.queueState==='OPEN'&&<DoctorQueue hospital={h} session={s}/>}
+        {s.queueState==='OPEN'&&Date.parse(s.endsAt)<=Date.now()&&(admin||doctor&&s.doctorId===actor)&&<CloseSession hospital={h} session={s}/>}
         {s.queueState==='OPEN'&&Date.parse(s.startsAt)>Date.now()&&(admin||doctor&&s.doctorId===actor)&&<SessionControls hospital={h} session={s}/>}</li>)}</ul>
       <Pages page={page} total={sessions.data?.total??0} change={setPage}/>
     </Result>}
   </>
+}
+function CloseSession({hospital:h,session:s}:{hospital:string;session:ConsultationSession}) {
+  const {api,identity}=useServices();const [confirm,setConfirm]=useState(false)
+  return confirm?<div role="group" aria-label="Confirm session closure"><p>Close this ended session? All confirmed visits must first be resolved.</p><Button onClick={()=>void identity.schedule(h,s.doctorId,()=>api.retireSession(s.id),'Session closed.')}>Confirm session closure</Button><Button variant="secondary" onClick={()=>setConfirm(false)}>Cancel</Button></div>:<Button variant="secondary" onClick={()=>setConfirm(true)}>Close ended session</Button>
 }
 function DepartmentAssignments({hospital:h}:{hospital:string}) {
   const {api,identity}=useServices(); const [page,setPage]=useState(0)
@@ -169,23 +174,25 @@ function QueueSummary({entry:q}:{entry:QueueEntry}) {
 function PatientQueue({appointment:a}:{appointment:Appointment}) {
   const {api,identity}=useServices();const [open,setOpen]=useState(false)
   const queue=useQuery({queryKey:['own-queue',a.id],queryFn:({signal})=>api.ownQueue(a.id,{signal}),enabled:open,refetchInterval:open?5000:false,refetchIntervalInBackground:false,retry:false})
+  const status=queue.data?.appointmentStatus??a.status
   return <><Button variant="secondary" onClick={()=>setOpen(v=>!v)}>{open?'Hide queue status':'Track queue'}</Button>{open&&<Result pending={queue.isPending} error={queue.error} retry={()=>void queue.refetch()}>
     {queue.data?.entries.map(q=><QueueSummary key={q.appointmentId} entry={q}/>)}
-    {!queue.data?.entries.length&&<><p>Not checked in. Check-in opens 30 minutes before your appointment and closes at session end.</p>{a.status==='CONFIRMED'&&<Button onClick={()=>void identity.patientCommand(async()=>{const q=await api.checkIn(a.id);return 'Checked in. Queue token '+q.token})}>Check in</Button>}</>}
+    {!queue.data?.entries.length&&<><p>{status==='NO_SHOW'?'Appointment marked as no-show.':status==='COMPLETED'?'Consultation completed.':status==='CANCELLED'?'Appointment cancelled.':'Not checked in. Check-in opens 30 minutes before your appointment and closes at session end.'}</p>{status==='CONFIRMED'&&<Button onClick={()=>void identity.patientCommand(async()=>{const q=await api.checkIn(a.id);return 'Checked in. Queue token '+q.token})}>Check in</Button>}</>}
   </Result>}</>
 }
 function DoctorQueue({hospital:h,session:s}:{hospital:string;session:ConsultationSession}) {
   const {api,identity}=useServices();const [open,setOpen]=useState(false)
   const queue=useQuery({queryKey:['doctor-queue',s.id],queryFn:({signal})=>api.staffQueue(s.id,{signal}),enabled:open,refetchInterval:open?5000:false,refetchIntervalInBackground:false,retry:false})
-  const [confirmation,setConfirmation]=useState<{id:string;action:'call'|'start'|'complete'|'no-show'}|null>(null)
+  const [confirmation,setConfirmation]=useState<{id:string;action:'call'|'start'|'complete'|'no-show'|'absent'}|null>(null)
   return <><Button variant="secondary" onClick={()=>{setOpen(v=>!v);setConfirmation(null)}}>{open?'Hide consultation queue':'Manage consultation queue'}</Button>{open&&<Result pending={queue.isPending} error={queue.error} retry={()=>void queue.refetch()}>
     <h3>Consultation queue</h3>{!queue.data?.entries.length&&<p>No checked-in patients.</p>}
     <ul>{queue.data?.entries.map(q=><li key={q.appointmentId}><QueueSummary entry={q}/><small>Appointment reference: {q.appointmentId}</small><div>
       {q.state==='WAITING'&&q.ahead===0&&<Button onClick={()=>setConfirmation({id:q.appointmentId,action:'call'})}>Call next</Button>}
       {q.state==='CALLED'&&<><Button onClick={()=>setConfirmation({id:q.appointmentId,action:'start'})}>Start consultation</Button>{' '}<Button variant="secondary" onClick={()=>setConfirmation({id:q.appointmentId,action:'no-show'})}>Mark no-show</Button></>}
       {q.state==='CONSULTING'&&<Button onClick={()=>setConfirmation({id:q.appointmentId,action:'complete'})}>Complete consultation</Button>}
-      {confirmation?.id===q.appointmentId&&<div role="group" aria-label="Confirm queue action"><p>Confirm {confirmation.action} for token {q.token}?</p><Button onClick={()=>void identity.schedule(h,s.doctorId,()=>api.queueAdvance(s.id,q.appointmentId,confirmation.action),'Queue updated.')}>Confirm queue action</Button>{' '}<Button variant="secondary" onClick={()=>setConfirmation(null)}>Cancel</Button></div>}
+      {confirmation?.id===q.appointmentId&&confirmation.action!=='absent'&&<div role="group" aria-label="Confirm queue action"><p>Confirm {confirmation.action} for token {q.token}?</p><Button onClick={()=>void identity.schedule(h,s.doctorId,()=>{if(confirmation.action==='absent') throw new Error('Invalid queue action');return api.queueAdvance(s.id,q.appointmentId,confirmation.action)},'Queue updated.')}>Confirm queue action</Button>{' '}<Button variant="secondary" onClick={()=>setConfirmation(null)}>Cancel</Button></div>}
     </div></li>)}</ul>
+    {!!queue.data?.uncheckedIn.length&&<><h3>Unresolved arrivals</h3><p>Session has ended. Confirm absence individually; no queue token will be issued.</p><ul>{queue.data.uncheckedIn.map(id=><li key={id}><small>Appointment reference: {id}</small>{confirmation?.id===id&&confirmation.action==='absent'?<div role="group" aria-label="Confirm missed appointment"><Button onClick={()=>void identity.schedule(h,s.doctorId,()=>api.markAbsent(s.id,id),'Missed appointment resolved.')}>Confirm missed appointment</Button><Button variant="secondary" onClick={()=>setConfirmation(null)}>Cancel</Button></div>:<Button onClick={()=>setConfirmation({id,action:'absent'})}>Resolve missed appointment</Button>}</li>)}</ul></>}
   </Result>}</>
 }
 function DeskControls({hospital:h}:{hospital:string}) {

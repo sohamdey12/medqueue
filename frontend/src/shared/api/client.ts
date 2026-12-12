@@ -86,6 +86,7 @@ export class ApiClient {
   ownQueue(id:string,options?:Options) {return this.request('GET',`/appointments/${pathId(id)}/queue`,200,c.queueView,undefined,options)}
   staffQueue(s:string,options?:Options) {return this.request('GET',`/sessions/${pathId(s)}/queue`,200,c.queueView,undefined,options)}
   checkIn(id:string) {return this.request('POST',`/appointments/${pathId(id)}/check-in`,200,c.queueEntry)}
+  markAbsent(s:string,id:string) {return this.request('POST',`/sessions/${pathId(s)}/queue/${pathId(id)}`,204,()=>undefined,{action:'absent'})}
   queueAdvance(s:string,id:string,action:'call'|'start'|'complete'|'no-show') {return this.request('POST',`/sessions/${pathId(s)}/queue/${pathId(id)}`,200,c.queueEntry,{action})}
   cancelAppointment(id: string) { return this.request('POST', `/appointments/${pathId(id)}/cancel`, 200, c.appointment) }
 

@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { App } from '../../app/App'
 import { AppProviders } from '../../app/providers'
 import { ApiClient } from '../../shared/api/client'
-import { appointment, availableSlot, InvalidResponse, queueEntry } from '../../shared/api/contracts'
+import { appointment, availableSlot, InvalidResponse, queueEntry, queueView } from '../../shared/api/contracts'
 const h='11111111-1111-4111-8111-111111111111', d='22222222-2222-4222-8222-222222222222', a='33333333-3333-4333-8333-333333333333', s='44444444-4444-4444-8444-444444444444'
 const slot={sessionId:s,slotNo:1,startsAt:'2030-01-02T09:00:00+05:30',endsAt:'2030-01-02T09:15:00+05:30',zoneId:'Asia/Kolkata'}
 const visit={id:a,sessionId:s,slotNo:1,hospitalId:h,doctorId:d,startsAt:slot.startsAt,zoneId:slot.zoneId,status:'CONFIRMED',createdAt:'2030-01-01T00:00:00Z',previousId:null}
@@ -48,4 +48,10 @@ it('uses a fresh CSRF-protected idempotent replacement request',async()=>{
   const fetcher=vi.fn(async (url:RequestInfo|URL,_options?:RequestInit)=>String(url).endsWith('/csrf')?Response.json({headerName:'X-CSRF-TOKEN',token:'synthetic'}):Response.json(visit,{status:201}))
   const api=new ApiClient(fetcher);await api.rescheduleAppointment(a,s,2,d)
   const [url,options]=fetcher.mock.calls[1];expect(url).toBe(`/api/v1/appointments/${a}/reschedule`);expect(new Headers(options?.headers).get('Idempotency-Key')).toBe(d);expect(JSON.parse(String(options?.body))).toEqual({sessionId:s,slotNo:2})
+})
+
+it('validates missed-appointment status and staff-only unresolved references',()=>{
+  expect(queueView({sessionId:s,entries:[],uncheckedIn:[],appointmentStatus:'NO_SHOW'}).appointmentStatus).toBe('NO_SHOW')
+  expect(queueView({sessionId:s,entries:[],uncheckedIn:[a],appointmentStatus:null}).uncheckedIn).toEqual([a])
+  expect(()=>queueView({sessionId:s,entries:[],uncheckedIn:['invalid'],appointmentStatus:null})).toThrow(InvalidResponse)
 })

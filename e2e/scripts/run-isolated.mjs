@@ -103,11 +103,11 @@ try {
   }
   const readiness = await fetch(`${origin}/status`, { redirect: 'error', signal: AbortSignal.timeout(15000) });
   if (!readiness.ok || (await readiness.json()).status !== 'UP') throw new Error('Packaged application is not ready.');
-  if (sql("SELECT string_agg(version,',' ORDER BY installed_rank) FROM medqueue.flyway_schema_history WHERE success AND version IS NOT NULL;") !== '1,2,3,4,5,6,7,8,9,10')
+  if (sql("SELECT string_agg(version,',' ORDER BY installed_rank) FROM medqueue.flyway_schema_history WHERE success AND version IS NOT NULL;") !== '1,2,3,4,5,6,7,8,9,10,11')
     throw new Error('Unexpected Flyway migration history.');
   if (sql('SELECT (SELECT count(*) FROM medqueue.account), (SELECT count(*) FROM medqueue.hospital), (SELECT count(*) FROM medqueue.audit_event);') !== '0|0|0')
     throw new Error('Isolated database is not empty before bootstrap.');
-  console.log('PASS: exact local topology, new empty database, V1-V10 and readiness.');
+  console.log('PASS: exact local topology, new empty database, V1-V11 and readiness.');
   const bootstrap = ['run', '--no-deps', '-e', 'MEDQUEUE_BOOTSTRAP_EMAIL=admin@medqueue.example', '-e', 'SPRING_PROFILES_ACTIVE=bootstrap-admin', 'backend'];
   if (ci) call('python3', [join(e2e, 'scripts', 'bootstrap-ci.py'), 'docker', ...args, ...bootstrap], {
     childEnv: { ...env, MQ_E2E_ADMIN_PASSWORD: password }, timeout: 240_000, label: 'CI bootstrap',
@@ -128,9 +128,9 @@ try {
     childEnv: browserEnv, cwd: e2e, timeout: 1_200_000, label: 'Chromium browser suite',
   });
   const report = JSON.parse(readFileSync(reportPath, 'utf8'));
-  if (report.status !== 'passed' || report.discovered !== 13 || report.passed !== 13 || report.cases.length !== 13 || report.cases.some(c => c.status !== 'passed'))
+  if (report.status !== 'passed' || report.discovered !== 14 || report.passed !== 14 || report.cases.length !== 14 || report.cases.some(c => c.status !== 'passed'))
     throw new Error('Unexpected browser test inventory or result.');
-  console.log('PASS: 13/13 packaged browser regression cases.');
+  console.log('PASS: 14/14 packaged browser regression cases.');
 } finally {
   const after = inventory();
   assertPreserved(prior.volumes, after.volumes);

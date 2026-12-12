@@ -14,7 +14,7 @@ public class ScheduleRepository {
     public record Session(UUID id, UUID doctorId, String startsAt, String endsAt, int slotMinutes, String queueState, String zoneId) {}
     public record Slot(UUID sessionId, int slotNo, String startsAt, String endsAt, String zoneId) {}
     public record SlotState(UUID sessionId, int slotNo, boolean blocked) {}
-    public record Scope(UUID hospitalId, UUID doctorId, OffsetDateTime startsAt, String state) {}
+    public record Scope(UUID hospitalId, UUID doctorId, OffsetDateTime startsAt, String state, OffsetDateTime endsAt) {}
     private final JdbcTemplate jdbc;
     public ScheduleRepository(JdbcTemplate jdbc) { this.jdbc=jdbc; }
     private static final RowMapper<Department> DEPARTMENT=(r,n)->new Department(r.getObject("id",UUID.class),r.getString("name"));
@@ -56,7 +56,7 @@ public class ScheduleRepository {
         UUID id=UUID.randomUUID(); jdbc.update("INSERT INTO consultation_session(id,hospital_id,doctor_id,starts_at,ends_at,slot_minutes) VALUES (?,?,?,?,?,?)",id,h,d,from,to,minutes);
         return jdbc.queryForObject("SELECT s.*,h.zone_id FROM consultation_session s JOIN hospital_directory h ON h.id=s.hospital_id WHERE s.id=?",SESSION,id);
     }
-    public Optional<Scope> scope(UUID id) { return jdbc.query("SELECT hospital_id,doctor_id,starts_at,queue_state FROM consultation_session WHERE id=?",(r,n)->new Scope(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getObject(3,OffsetDateTime.class),r.getString(4)),id).stream().findFirst(); }
+    public Optional<Scope> scope(UUID id) { return jdbc.query("SELECT hospital_id,doctor_id,starts_at,queue_state,ends_at FROM consultation_session WHERE id=?",(r,n)->new Scope(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getObject(3,OffsetDateTime.class),r.getString(4),r.getObject(5,OffsetDateTime.class)),id).stream().findFirst(); }
     public void retire(UUID id) { jdbc.update("UPDATE consultation_session SET queue_state='CLOSED' WHERE id=?",id); }
     public Optional<Boolean> blocked(UUID id,int slot) { return jdbc.query("SELECT blocked FROM slot WHERE session_id=? AND slot_no=?",(r,n)->r.getBoolean(1),id,slot).stream().findFirst(); }
     public void block(UUID id,int slot,boolean blocked) { jdbc.update("UPDATE slot SET blocked=? WHERE session_id=? AND slot_no=?",blocked,id,slot); }

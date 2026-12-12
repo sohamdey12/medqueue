@@ -110,6 +110,7 @@ class BootstrapAdministratorIT {
         Flyway.configure().dataSource(migrator).defaultSchema("medqueue").load().migrate();
         assertEquals(2, owner.queryForObject("SELECT count(*) FROM medqueue.flyway_schema_history WHERE version IN ('8','9') AND success", Integer.class));
         assertEquals(1, owner.queryForObject("SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='10' AND success", Integer.class));
+        assertEquals(1, owner.queryForObject("SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='11' AND success", Integer.class));
         tables.forEach((table, order) -> assertTrue(before.get(table).equals(owner.queryForList("SELECT * FROM medqueue." + table + " ORDER BY " + order)),
                 "V8/V9 must preserve existing " + table + " values."));
     }
