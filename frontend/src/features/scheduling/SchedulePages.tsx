@@ -1,10 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link, Navigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useOutletContext, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useServices } from '../../app/providers'
 import { Button, Feedback, Panel } from '../../shared/ui/Primitives'
 import { uuidPattern, type ConsultationSession, type AvailableSlot, type Appointment, type QueueEntry } from '../../shared/api/contracts'
 import type { AccountContext } from '../identity/IdentityPages'
+import { ConsultationHours } from '../access/Discovery'
 import { ApiProblem } from '../../shared/api/client'
 
 const value = (f: FormData, k: string) => String(f.get(k) ?? '')
@@ -41,7 +42,7 @@ function DoctorDirectory({ hospital: h }: {hospital: string}) {
     </Result>
     <Result pending={doctors.isPending} error={doctors.error} retry={()=>void doctors.refetch()}>
       {!doctors.data?.items.length&&<p>No active doctor assignments found.</p>}
-      <ul className="mq-record-grid">{doctors.data?.items.map(d=><li key={d.doctorId}><strong>{d.displayName}</strong><p>{d.specialty} · {d.defaultMinutes} min</p><Link to={`/hospitals/${h}/doctors/${d.doctorId}`}>View available times</Link></li>)}</ul>
+      <ul className="mq-record-grid">{doctors.data?.items.map(d=><li key={d.doctorId}><strong>{d.displayName}</strong><p>{d.qualifications}</p><p>{d.specialty} · {d.defaultMinutes} min</p><Link to={`/hospitals/${h}/doctors/${d.doctorId}`}>View available times</Link></li>)}</ul>
       <Pages page={page} total={doctors.data?.total??0} change={setPage}/>
     </Result>
   </Panel>
@@ -53,8 +54,21 @@ export function PublicSlots() {
 }
 function Slots({hospital:h,doctor:d}:{hospital:string;doctor:string}) {
   const { api }=useServices(); const [date,setDate]=useState(today), [page,setPage]=useState(0)
+  const [hospitalPage,setHospitalPage]=useState(0)
+  const affiliations=useQuery({queryKey:['doctor-hospitals',d,hospitalPage],queryFn:({signal})=>api.findDoctors('',hospitalPage,{signal},d)})
+  const profile=useQuery({queryKey:['doctor-profile',h,d],queryFn:({signal})=>api.doctor(h,d,{signal})})
   const slots=useQuery({queryKey:['available-slots',h,d,date,page],enabled:datePattern.test(date),queryFn:({signal})=>api.slots(h,d,date,date,page,{signal})})
-  return <Panel className="mq-public-enter"><Link to={`/hospitals/${h}/doctors`}>← Doctors</Link><h1>Available consultation times</h1><p>Dates use the hospital's local time zone. Availability can change.</p><label>Consultation date <input type="date" value={date} onChange={e=>{setDate(e.target.value);setPage(0)}}/></label>
+  return <Panel className="mq-public-enter"><Link to={`/hospitals/${h}/doctors`}>← Doctors</Link><h1>{profile.data?.displayName ?? 'Doctor profile'}</h1>
+    <Result pending={profile.isPending} error={profile.error} retry={()=>void profile.refetch()}>
+      <p>{profile.data?.qualifications}</p><p>{profile.data?.specialty} · {profile.data?.defaultMinutes} minute consultations</p>
+    </Result><h2>Participating hospitals</h2>
+    <Result pending={affiliations.isPending} error={affiliations.error} retry={()=>void affiliations.refetch()}>
+      <ul className="mq-record-grid">{affiliations.data?.items.map(item=><li key={item.hospitalId}>
+        <strong>{item.hospitalName}</strong><p>{item.departmentName}</p><ConsultationHours session={item.nextSession}/>
+        {item.hospitalId!==h && <Link to={`/hospitals/${item.hospitalId}/doctors/${d}`}>View slots at this hospital</Link>}
+      </li>)}</ul>
+      {(affiliations.data?.total??0)>20 && <Pages page={hospitalPage} total={affiliations.data?.total??0} change={setHospitalPage}/>}
+    </Result><h2>Available consultation times</h2><p>Dates use the hospital's local time zone. Availability can change.</p><label>Consultation date <input type="date" value={date} onChange={e=>{setDate(e.target.value);setPage(0)}}/></label>
     {datePattern.test(date)?<Result pending={slots.isPending} error={slots.error} retry={()=>void slots.refetch()}>
       {!slots.data?.items.length&&<p>No available slots for this date.</p>}
       <ul className="mq-record-grid">{slots.data?.items.map(s=><li key={`${s.sessionId}:${s.slotNo}`}><strong>{localTime(s.startsAt,s.zoneId)}</strong><p>Ends {localTime(s.endsAt,s.zoneId)}</p><small>{s.zoneId}</small></li>)}</ul>
@@ -104,8 +118,14 @@ function DepartmentAssignments({hospital:h}:{hospital:string}) {
   const {api,identity}=useServices(); const [page,setPage]=useState(0)
   const deps=useQuery({queryKey:['schedule-departments',h,page],queryFn:({signal})=>api.departments(h,page,{signal})})
   return <><Result pending={deps.isPending} error={deps.error} retry={()=>void deps.refetch()}><h3>Departments</h3><ul>{deps.data?.items.map(d=><li key={d.id}>{d.name} — {d.id}</li>)}</ul><Pages page={page} total={deps.data?.total??0} change={setPage}/></Result>
-    <form className="account-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void identity.administer(h,async()=>{await api.assignDoctor(h,value(f,'doctor'),value(f,'department'),value(f,'specialty'),Number(value(f,'minutes')));return 'Doctor assigned.'})}}>
-      <h3>Assign existing doctor</h3><p>Grant the doctor role in the staff roster first, then use the staff account ID.</p><label>Doctor account ID<input name="doctor" required pattern={idPattern}/></label><label>Department ID<input name="department" required pattern={idPattern}/></label><label>Specialty<input name="specialty" maxLength={100} required/></label><label>Default minutes<input type="number" name="minutes" min={5} max={120} defaultValue={15} required/></label><Button>Assign doctor</Button>
+    <form className="account-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void identity.administer(h,async()=>{await api.assignDoctor(h,value(f,'doctor'),value(f,'department'),value(f,'specialty'),Number(value(f,'minutes')),value(f,'qualifications'));return 'Doctor assigned.'})}}>
+      <h3>Assign existing doctor</h3><p>Grant the doctor role in the staff roster first, then use the staff account ID.</p><label>Doctor account ID<input name="doctor" required pattern={idPattern}/></label><label>Department ID<input name="department" required pattern={idPattern}/></label><label>Specialty<input name="specialty" maxLength={100} required/></label><label>Doctor qualifications<input name="qualifications" maxLength={100} placeholder="MBBS, MD"/></label><label>Default minutes<input type="number" name="minutes" min={5} max={120} defaultValue={15} required/></label><Button>Assign doctor</Button>
+    </form><form className="account-form" onSubmit={e=>{
+      e.preventDefault();const f=new FormData(e.currentTarget)
+      void identity.administer(h,async()=>{await api.setQualifications(h,value(f,'doctor'),value(f,'qualifications'));return 'Qualifications updated.'})
+    }}>
+      <h3>Update doctor qualifications</h3><label>Assigned doctor account ID<input required pattern={idPattern} name="doctor"/></label>
+      <label>Qualifications<input name="qualifications" required maxLength={100}/></label><Button>Update qualifications</Button>
     </form></>
 }
 function SessionControls({hospital:h,session:s}:{hospital:string;session:ConsultationSession}) {
@@ -129,10 +149,15 @@ export function BookAppointment() {
 function PatientSlots({hospital:h,doctor:d,initialDate}:{hospital:string;doctor:string;initialDate:string}) {
   const {api,identity}=useServices(); const [date,setDate]=useState(initialDate),[page,setPage]=useState(0),[selected,setSelected]=useState<AvailableSlot|null>(null)
   const slots=useQuery({queryKey:['patient-available-slots',h,d,date,page],enabled:datePattern.test(date),queryFn:({signal})=>api.slots(h,d,date,date,page,{signal})})
-  function confirm(slot:AvailableSlot) {
+  const navigate = useNavigate()
+  async function confirm(slot:AvailableSlot) {
     // No automatic mutation replay. A fresh key represents a new explicitly confirmed intent.
     const key=crypto.randomUUID()
-    void identity.patientCommand(async()=>{const result=await api.bookAppointment(slot.sessionId,slot.slotNo,key);return 'Appointment confirmed. Reference: '+result.id})
+    const confirmed = await identity.patientCommand(async () => {
+      const result = await api.bookAppointment(slot.sessionId,slot.slotNo,key)
+      return 'Appointment confirmed. Reference: ' + result.id
+    })
+    if (confirmed) navigate('/appointments', {replace:true})
   }
   return <><p><Link to={`/hospitals/${h}/doctors/${d}`}>← Doctor availability</Link>{' · '}<Link to="/appointments">My appointments</Link></p><h1>Book a consultation</h1><p>Choose a time and confirm. Availability is checked again by the server before booking.</p>
     <label>Consultation date<input type="date" value={date} onChange={e=>{setDate(e.target.value);setPage(0);setSelected(null)}}/></label>

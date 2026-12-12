@@ -99,3 +99,13 @@ Use an opaque correlation ID and standardized Problem Details for security-filte
 ## Scheduling and patient booking candidate (V8–V9)
 
 Under `/api/v1`: public GET `/hospitals/{h}/departments`, `/hospitals/{h}/doctors`, `/hospitals/{h}/doctors/{d}`, `/hospitals/{h}/doctors/{d}/slots` (from/to dates). Scoped GET/POST `/hospitals/{h}/sessions`, POST departments, create-only PUT doctors/{d}, POST `/sessions/{s}/retire`, PUT `/sessions/{s}/slots/{n}/block`. Patient-only POST `/appointments` (UUID Idempotency-Key, sessionId, slotNo), GET `/appointments/me` (view=upcoming/history), GET `/appointments/{a}`, POST `/appointments/{a}/cancel`. Existing session/CSRF rules apply. All lists bounded. Booking receipt replay returns original result; different payload with same key conflicts. No automatic mutation replay. See SchedulingController for precise input fields; OpenAPI expansion remains pending.
+
+## Patient directory search
+
+Anonymous GET /api/v1/hospitals accepts an optional q parameter. GET /api/v1/doctors accepts q and an optional doctorId. Both apply literal case-insensitive matching before pagination and accept page and size. The doctor list returns one active assignment per hospital with the doctor, specialty, department, hospital and next published session in hospital local time. A session may already be full. The slot endpoint checks actual availability for the date the patient chooses.
+
+## Directory metadata and patient verification
+
+POST /auth/verification accepts purpose, channel and destination. POST /auth/verification/check accepts code. POST /auth/register now requires phone, address, gender and birthDate plus the prior name, email and password fields and an approved session-bound registration proof. POST /auth/reset requires an approved recovery proof and password. Verification and reset commands return 204. GET /me/contact returns private patient details. PATCH /platform/hospitals/{h} accepts a single location and returns 204. PUT /hospitals/{h}/doctors/{d}/qualifications accepts qualifications and returns the updated assignment.
+
+Existing patients can POST /me/contact with their current password, phone, address, gender and birthDate. Enrollment succeeds once, returns 204 and requires a subsequent phone verification to enable recovery. Staff accounts cannot enroll or use patient recovery.

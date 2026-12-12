@@ -15,7 +15,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it('keeps all public navigation reachable and marks the active route', () => {
   render(<MemoryRouter><App /></MemoryRouter>)
   const nav = within(screen.getByRole('navigation', { name: 'Main navigation' }))
-  expect(nav.getAllByRole('link')).toHaveLength(4)
+  expect(nav.getAllByRole('link')).toHaveLength(5)
   expect(nav.getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe('page')
   expect(screen.getByRole('link', { name: 'Skip to content' }).getAttribute('href')).toBe('#content')
   expect(screen.queryByRole('navigation', { name: 'Account workspace navigation' })).toBeNull()

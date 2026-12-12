@@ -10,7 +10,28 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ScheduleRepository {
     public record Department(UUID id, String name) {}
-    public record Doctor(UUID doctorId, UUID hospitalId, UUID departmentId, String displayName, String specialty, int defaultMinutes) {}
+    public record Doctor(UUID doctorId, UUID hospitalId, UUID departmentId, String displayName, String specialty, int defaultMinutes,String qualifications) {}
+    public record DirectoryDoctor(UUID doctorId, UUID hospitalId, String displayName, String specialty,
+                                  String hospitalName, String departmentName,String qualifications, String startsAt, String endsAt, String zoneId) {}
+    public DirectoryPage<DirectoryDoctor> findDoctors(String term, UUID doctor, DirectoryPage.Request request) {
+        return page("SELECT d.doctor_id,d.hospital_id,d.display_name,d.specialty,d.qualifications,h.name AS hospital,dep.name AS department,next.starts_at,next.ends_at,h.zone_id",
+            """
+            FROM public_doctor d JOIN hospital_directory h ON h.id=d.hospital_id
+            JOIN department dep ON dep.id=d.department_id AND dep.hospital_id=h.id
+            LEFT JOIN LATERAL (
+              SELECT s.starts_at,s.ends_at FROM consultation_session s
+              WHERE s.doctor_id=d.doctor_id AND s.hospital_id=h.id AND s.queue_state='OPEN' AND s.ends_at>now()
+              ORDER BY s.starts_at LIMIT 1
+            ) next ON true
+            WHERE (CAST(? AS uuid) IS NULL OR d.doctor_id=?) AND (strpos(lower(d.display_name),lower(?))>0 OR strpos(lower(d.specialty),lower(?))>0
+               OR strpos(lower(dep.name),lower(?))>0)
+            """, "lower(d.display_name),d.doctor_id,h.id",
+            (r,n)->new DirectoryDoctor(r.getObject("doctor_id",UUID.class),r.getObject("hospital_id",UUID.class),
+                r.getString("display_name"),r.getString("specialty"),r.getString("hospital"),r.getString("department"),r.getString("qualifications"),
+                Objects.toString(r.getObject("starts_at",OffsetDateTime.class),null),
+                Objects.toString(r.getObject("ends_at",OffsetDateTime.class),null),r.getString("zone_id")),
+            request,doctor,doctor,term,term,term);
+    }
     public record Session(UUID id, UUID doctorId, String startsAt, String endsAt, int slotMinutes, String queueState, String zoneId) {}
     public record Slot(UUID sessionId, int slotNo, String startsAt, String endsAt, String zoneId) {}
     public record SlotState(UUID sessionId, int slotNo, boolean blocked) {}
@@ -18,7 +39,7 @@ public class ScheduleRepository {
     private final JdbcTemplate jdbc;
     public ScheduleRepository(JdbcTemplate jdbc) { this.jdbc=jdbc; }
     private static final RowMapper<Department> DEPARTMENT=(r,n)->new Department(r.getObject("id",UUID.class),r.getString("name"));
-    private static final RowMapper<Doctor> DOCTOR=(r,n)->new Doctor(r.getObject("doctor_id",UUID.class),r.getObject("hospital_id",UUID.class),r.getObject("department_id",UUID.class),r.getString("display_name"),r.getString("specialty"),r.getInt("default_minutes"));
+    private static final RowMapper<Doctor> DOCTOR=(r,n)->new Doctor(r.getObject("doctor_id",UUID.class),r.getObject("hospital_id",UUID.class),r.getObject("department_id",UUID.class),r.getString("display_name"),r.getString("specialty"),r.getInt("default_minutes"),r.getString("qualifications"));
     private static final RowMapper<Session> SESSION=(r,n)->new Session(r.getObject("id",UUID.class),r.getObject("doctor_id",UUID.class),r.getObject("starts_at",OffsetDateTime.class).toString(),r.getObject("ends_at",OffsetDateTime.class).toString(),r.getInt("slot_minutes"),r.getString("queue_state"),r.getString("zone_id"));
     private static final RowMapper<Slot> SLOT=(r,n)->new Slot(r.getObject("session_id",UUID.class),r.getInt("slot_no"),r.getObject("starts_at",OffsetDateTime.class).toString(),r.getObject("ends_at",OffsetDateTime.class).toString(),r.getString("zone_id"));
     private <T> DirectoryPage<T> page(String select, String from, String order, RowMapper<T> mapper, DirectoryPage.Request p, Object... args) {
@@ -47,9 +68,12 @@ public class ScheduleRepository {
         UUID id=UUID.randomUUID(); jdbc.update("INSERT INTO department(id,hospital_id,name) VALUES (?,?,?)",id,hospital,name); return new Department(id,name);
     }
     public boolean activeDepartment(UUID h,UUID d) { return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT FROM department WHERE hospital_id=? AND id=? AND active)",Boolean.class,h,d)); }
+    public boolean updateQualifications(UUID hospital, UUID doctor,String qualifications) {
+        return jdbc.update("UPDATE doctor_assignment SET qualifications=? WHERE hospital_id=? AND doctor_id=?",qualifications,hospital,doctor)==1;
+    }
     public boolean eligibleDoctor(UUID h,UUID d) { return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT FROM hospital_staff_roster WHERE hospital_id=? AND user_id=? AND role='DOCTOR' AND active)",Boolean.class,h,d)); }
-    public Doctor assign(UUID h,UUID d,UUID department,String specialty,int minutes) {
-        jdbc.update("INSERT INTO doctor_assignment(hospital_id,doctor_id,department_id,specialty,default_minutes) VALUES (?,?,?,?,?)",h,d,department,specialty,minutes);
+    public Doctor assign(UUID h,UUID d,UUID department,String specialty,int minutes,String qualifications) {
+        jdbc.update("INSERT INTO doctor_assignment(hospital_id,doctor_id,department_id,specialty,default_minutes,qualifications) VALUES (?,?,?,?,?,?)",h,d,department,specialty,minutes,qualifications);
         return doctor(h,d).orElseThrow();
     }
     public Session publish(UUID h,UUID d,OffsetDateTime from,OffsetDateTime to,int minutes) {

@@ -5,15 +5,31 @@ import { Shell } from './Shell'
 import { Icon, Panel } from '../shared/ui/Primitives'
 
 import { PublicSchedule, PublicSlots, SchedulingWorkspace, BookAppointment, MyAppointments } from '../features/scheduling/SchedulePages'
+import { VerificationForm } from '../features/identity/Verification'
+import { DirectorySearch, Doctors } from '../features/access/Discovery'
 import { HospitalWorkspace, Hospitals, Platform } from '../features/access/AccessPages'
 
 function Home() {
-  return <div className="mq-home-stack"><Panel className="mq-public-enter mq-hero" aria-labelledby="home-title"><div className="mq-hero-copy"><p className="eyebrow">Healthcare access, simplified</p><h1 id="home-title">MedQueue</h1><p className="mq-hero-lead">A clearer path to connected care.</p>
-    <p>Explore active hospitals and manage your account in one secure workspace.</p>
-    <div className="mq-hero-actions"><Link className="mq-action-link" to="/hospitals">Explore hospitals <Icon name="arrow"/></Link><Link className="mq-action-link mq-action-link--outline" to="/login">Sign in</Link></div>
-    <p className="mq-hero-account">New here? <Link to="/register">create a patient account</Link>.</p></div>
-    <div className="mq-hero-art" aria-hidden="true"><div className="mq-art-orbit"/><div className="mq-art-tile mq-art-main"><Icon name="hospital"/></div><div className="mq-art-tile mq-art-top"><Icon name="pulse"/></div><div className="mq-art-tile mq-art-bottom"><Icon name="shield"/></div></div>
-  </Panel><div className="mq-home-cards"><Panel className="mq-stagger"><Icon name="hospital"/><h2>Find a facility</h2><p>Browse participating hospitals.</p><Link to="/hospitals">Hospital directory <Icon name="arrow"/></Link></Panel><Panel className="mq-stagger"><Icon name="account"/><h2>Your account</h2><p>Manage your profile and authorized access.</p><Link to="/profile">Account overview <Icon name="arrow"/></Link></Panel><Panel className="mq-stagger"><Icon name="pulse"/><h2>Service availability</h2><p>Check application and database readiness.</p><Link to="/system-status">View system status</Link></Panel></div></div>
+  return <div className="mq-home-stack">
+    <Panel className="mq-hero mq-public-enter" aria-labelledby="home-title">
+      <div><h1 id="home-title">Find care near you</h1>
+        <p className="mq-hero-lead">Search participating hospitals and book a consultation.</p>
+        <DirectorySearch target="/hospitals" />
+        <Link className="mq-doctor-link" to="/doctors">Find Doctors <Icon name="arrow"/></Link>
+      </div>
+      <div className="mq-hero-art" aria-hidden="true"><div className="mq-art-orbit"/><span className="mq-art-tile mq-art-main"><Icon name="hospital"/></span></div>
+    </Panel>
+    <div className="mq-home-cards">
+      <Panel><Icon name="pulse"/><h2>Your appointments</h2><p>Review your booking, check in, or track your queue token.</p><Link to="/appointments">My appointments <Icon name="arrow"/></Link></Panel>
+      <Panel><Icon name="account"/><h2>Patient account</h2><p>Sign in to manage your visits or register before your first booking.</p><Link to="/login">Sign in</Link> · <Link to="/register">Create a patient account</Link></Panel>
+    </div>
+  </div>
+}
+
+function About() {
+  return <Panel className="mq-public-enter"><h1>About MedQueue</h1>
+    <p>MedQueue connects patients with doctors at participating hospitals. You can explore departments, choose a consultation time, and follow your place in the queue. Hospital teams use the same platform to coordinate schedules and keep visit information up to date.</p>
+    <Link to="/hospitals">Find Hospitals</Link></Panel>
 }
 
 function NotFound() {
@@ -23,6 +39,8 @@ function NotFound() {
 export function App() {
   return <Routes><Route element={<Shell />}>
     <Route index element={<Home />} />
+    <Route path="about" element={<About />} />
+    <Route path="doctors" element={<Doctors />} />
     <Route path="system-status" element={<SystemStatus />} />
     <Route path="hospitals" element={<Hospitals />} />
     <Route path="hospitals/:hospitalId/doctors" element={<PublicSchedule />} />
@@ -32,7 +50,8 @@ export function App() {
       <Route path="h/:hospitalId/workspace" element={<HospitalWorkspace />} />
       <Route path="h/:hospitalId/schedule" element={<SchedulingWorkspace />} />
       <Route path="login" element={<AccessForm />} />
-      <Route path="register" element={<AccessForm registration />} />
+      <Route path="register" element={<VerificationForm key="register" purpose="register" />} />
+      <Route path="forgot-password" element={<VerificationForm key="recover" purpose="recover"/>}/>
       <Route path="profile" element={<Profile />} />
       <Route path="appointments" element={<MyAppointments />} />
       <Route path="hospitals/:hospitalId/doctors/:doctorId/book" element={<BookAppointment />} />

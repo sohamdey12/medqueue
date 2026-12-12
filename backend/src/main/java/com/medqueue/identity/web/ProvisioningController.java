@@ -42,8 +42,8 @@ class ProvisioningController {
     Object createHospital(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return handle(request, response, () -> {
             var input = read(request);
-            exactStrings(input, Set.of("name", "zoneId"));
-            var result = commands.createHospital(actor(request), input.path("name").asText(), input.path("zoneId").asText());
+            exactStrings(input, input.has("location") ? Set.of("name","zoneId","location") : Set.of("name","zoneId"));
+            var result = commands.createHospital(actor(request), input.path("name").asText(), input.path("zoneId").asText(),input.has("location") ? input.path("location").asText() : null);
             response.setStatus(201);
             response.setHeader("Location", "/api/v1/platform/hospitals/" + result.id());
             return result;
@@ -57,6 +57,7 @@ class ProvisioningController {
             var input = read(request);
             if (input.size() != 1) throw new IllegalArgumentException();
             if (input.path("name").isTextual()) return commands.changeHospital(actor(request), id, input.path("name").asText(), null);
+            if (input.path("location").isTextual()) { commands.updateLocation(actor(request),id,input.path("location").asText()); response.setStatus(204); return null; }
             if (input.path("active").isBoolean()) return commands.changeHospital(actor(request), id, null, input.path("active").asBoolean());
             throw new IllegalArgumentException();
         });

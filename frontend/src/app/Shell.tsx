@@ -5,7 +5,8 @@ import { Icon, Panel } from '../shared/ui/Primitives'
 
 const navigation = [
   { to: '/', title: 'Home', icon: 'home' },
-  { to: '/system-status', title: 'System status', icon: 'pulse' },
+  { to: '/doctors', title: 'Doctors', icon: 'pulse' },
+  { to: '/about', title: 'About', icon: 'brand' },
   { to: '/hospitals', title: 'Hospitals', icon: 'hospital' },
   { to: '/profile', title: 'My account', icon: 'account' },
 ] as const

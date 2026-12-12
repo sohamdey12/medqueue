@@ -43,7 +43,7 @@ it('locks writes synchronously and reconciles an interrupted login without repla
   const register = vi.spyOn(api, 'register')
   const first = session.login(patient.email, 'synthetic')
   await session.login(patient.email, 'synthetic')
-  await session.register(patient.email, 'Sample', 'synthetic')
+  await session.register({email:patient.email,displayName:'Sample',password:'synthetic',phone:'+919876543210',address:'Example',gender:'Unspecified',birthDate:'1990-01-01'})
   expect(login).toHaveBeenCalledTimes(1)
   expect(register).not.toHaveBeenCalled()
   expect(session.snapshot().state).toBe('checking')

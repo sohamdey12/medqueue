@@ -180,3 +180,21 @@ it('never replays an ambiguous grant and asks the operator to verify its outcome
   await screen.findByText(/The change may have completed/)
   expect(writes).toBe(1)
 })
+
+it('submits a hospital search from home and retains the search term', async () => {
+  const requests = open('/', null, () => page([{id:a,name:'North Hospital',zoneId:'Asia/Kolkata'}]))
+  fireEvent.change(screen.getByRole('searchbox'), {target:{value:'North'}})
+  fireEvent.click(screen.getByRole('button',{name:'Find Hospitals'}))
+  expect(await screen.findByRole('heading',{name:'North Hospital'})).toBeTruthy()
+  expect(requests.mock.calls.some(([url])=>url.endsWith('&q=North'))).toBe(true)
+  expect(screen.queryByText('Asia/Kolkata')).toBeNull()
+})
+
+it('links a matching doctor to the correct hospital assignment', async () => {
+  open('/doctors?q=Medicine', null, url => url.includes('&q=Medicine') ? page([{
+    hospitalId:a, doctorId:b, displayName:'Dr Sample', specialty:'Medicine',
+    hospitalName:'North Hospital', departmentName:'Outpatient medicine'
+  }]) : page([]))
+  expect(await screen.findByRole('heading',{name:'Dr Sample'})).toBeTruthy()
+  expect(screen.getByRole('link',{name:'View available times'}).getAttribute('href')).toBe('/hospitals/'+a+'/doctors/'+b)
+})

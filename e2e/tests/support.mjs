@@ -25,7 +25,9 @@ export async function request(context, method, path, status, body, options = {})
   return status === 204 ? undefined : response.json();
 }
 export async function register(context, user) {
-  return request(context, 'POST', '/auth/register', 201, user);
+  await request(context,'POST','/auth/verification',204,{purpose:'register',channel:'email',destination:user.email});
+  await request(context,'POST','/auth/verification/check',204,{code:'382701'});
+  return request(context, 'POST', '/auth/register', 201, {...user,phone:'+919876543210',address:'Synthetic address',gender:'Unspecified',birthDate:'1990-01-01'});
 }
 export async function login(page, user) {
   await page.goto('/login');

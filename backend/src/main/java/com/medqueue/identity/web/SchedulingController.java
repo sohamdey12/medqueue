@@ -30,6 +30,10 @@ class SchedulingController {
     private final BookingService bookings;
     private final com.medqueue.queue.application.QueueService queue;
     SchedulingController(ScheduleService service,BookingService bookings,BrowserProblems problems,com.medqueue.queue.application.QueueService queue) { this.service=service; this.bookings=bookings; this.problems=problems; this.queue=queue; }
+    @GetMapping("/doctors")
+    Object findDoctors(HttpServletRequest req,HttpServletResponse res) throws IOException {
+        return handle(req,res,()->{ query(req,Set.of("q","doctorId","page","size")); return service.findDoctors(req.getParameter("q"),optionalId(req,"doctorId"),page(req)); });
+    }
     @GetMapping("/hospitals/{h}/departments")
     Object departments(@PathVariable("h") String h,HttpServletRequest req,HttpServletResponse res) throws IOException {
         return handle(req,res,()->{ query(req,Set.of("page","size")); return service.departments(id(h),page(req)); });
@@ -57,7 +61,11 @@ class SchedulingController {
     // Create-only first increment; existing assignments are not overwritten.
     @PutMapping("/hospitals/{h}/doctors/{d}")
     Object assign(@PathVariable("h") String h,@PathVariable("d") String d,HttpServletRequest req,HttpServletResponse res) throws IOException {
-        return handle(req,res,()->{ var b=body(req,Set.of("departmentId","specialty","defaultMinutes")); var r=service.assign(actor(req),id(h),id(d),id(string(b,"departmentId")),string(b,"specialty"),integer(b,"defaultMinutes")); res.setStatus(201); return r; });
+        return handle(req,res,()->{ var b=body(req,Set.of("departmentId","specialty","defaultMinutes"),Set.of("qualifications")); var r=service.assign(actor(req),id(h),id(d),id(string(b,"departmentId")),string(b,"specialty"),integer(b,"defaultMinutes"),b.has("qualifications")?string(b,"qualifications"):null); res.setStatus(201); return r; });
+    }
+    @PutMapping("/hospitals/{h}/doctors/{d}/qualifications")
+    Object qualifications(@PathVariable("h") String h,@PathVariable("d") String d,HttpServletRequest req,HttpServletResponse res) throws IOException {
+        return handle(req,res,()->service.updateQualifications(actor(req),id(h),id(d),string(body(req,Set.of("qualifications")),"qualifications")));
     }
     @PostMapping("/hospitals/{h}/sessions")
     Object publish(@PathVariable("h") String h,HttpServletRequest req,HttpServletResponse res) throws IOException {
@@ -125,11 +133,14 @@ class SchedulingController {
     private static int integer(JsonNode b,String k) { var v=b.path(k); if (!v.isIntegralNumber()||!v.canConvertToInt()) throw new IllegalArgumentException(); return v.asInt(); }
     private static final class UnsupportedType extends RuntimeException {}
     private static JsonNode body(HttpServletRequest req,Set<String> keys) throws IOException {
+        return body(req,keys,Set.of());
+    }
+    private static JsonNode body(HttpServletRequest req,Set<String> keys,Set<String> optional) throws IOException {
         query(req,Set.of());
         try { if (req.getContentType()==null) throw new UnsupportedType(); var t=MediaType.parseMediaType(req.getContentType()); if (!"application".equalsIgnoreCase(t.getType())||!"json".equalsIgnoreCase(t.getSubtype())) throw new UnsupportedType(); }
         catch (IllegalArgumentException e) { throw new UnsupportedType(); }
         byte[] bytes=req.getInputStream().readNBytes(4097);
-        try { if (bytes.length>4096) throw new IllegalArgumentException(); var n=JSON.readTree(bytes); if (n==null||!n.isObject()||n.size()!=keys.size()||keys.stream().anyMatch(k->!n.has(k))) throw new IllegalArgumentException(); return n; }
+        try { if (bytes.length>4096) throw new IllegalArgumentException(); var n=JSON.readTree(bytes); if (n==null||!n.isObject()||n.size()!=keys.size()+optional.stream().filter(n::has).count()||keys.stream().anyMatch(k->!n.has(k))) throw new IllegalArgumentException(); return n; }
         catch (RuntimeException e) { throw new IllegalArgumentException(); }
         finally { Arrays.fill(bytes,(byte)0); }
     }

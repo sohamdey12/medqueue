@@ -111,8 +111,13 @@ class BootstrapAdministratorIT {
         assertEquals(2, owner.queryForObject("SELECT count(*) FROM medqueue.flyway_schema_history WHERE version IN ('8','9') AND success", Integer.class));
         assertEquals(1, owner.queryForObject("SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='10' AND success", Integer.class));
         assertEquals(1, owner.queryForObject("SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='11' AND success", Integer.class));
-        tables.forEach((table, order) -> assertTrue(before.get(table).equals(owner.queryForList("SELECT * FROM medqueue." + table + " ORDER BY " + order)),
-                "V8/V9 must preserve existing " + table + " values."));
+        assertEquals(1, owner.queryForObject("SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='12' AND success", Integer.class));
+        assertEquals(0,owner.queryForObject("SELECT count(*) FROM medqueue.hospital WHERE location IS NOT NULL",Integer.class));
+        tables.forEach((table, order) -> {
+            String fields=table.equals("hospital") ? "id,name,zone_id,active" : "*";
+            assertTrue(before.get(table).equals(owner.queryForList("SELECT "+fields+" FROM medqueue."+table+" ORDER BY "+order)),
+                "V8–V12 must preserve existing "+table+" values.");
+        });
     }
 
     private DataSource source(String name, String password) {
@@ -121,7 +126,7 @@ class BootstrapAdministratorIT {
 
     @BeforeEach
     void resetDisposableFixture() {
-        owner.execute("TRUNCATE medqueue.queue_event, medqueue.queue_entry, medqueue.inbox_item, medqueue.command_receipt, medqueue.appointment, medqueue.slot, medqueue.consultation_session, medqueue.doctor_assignment, medqueue.department, medqueue.audit_event, medqueue.membership, medqueue.hospital, medqueue.account");
+        owner.execute("TRUNCATE medqueue.patient_contact, medqueue.queue_event, medqueue.queue_entry, medqueue.inbox_item, medqueue.command_receipt, medqueue.appointment, medqueue.slot, medqueue.consultation_session, medqueue.doctor_assignment, medqueue.department, medqueue.audit_event, medqueue.membership, medqueue.hospital, medqueue.account");
     }
 
     @AfterAll

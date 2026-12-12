@@ -14,7 +14,7 @@ async function operate(page, operation, h, name) {
   const form = operationForm(page, labels[operation]);
   if (h) await form.getByLabel('Hospital ID').fill(h);
   if (name) await form.getByLabel('Hospital name').fill(name);
-  if (operation === 'create') await form.getByLabel('IANA time zone').fill('Asia/Kolkata');
+  if (operation === 'create') { await form.getByLabel('IANA time zone').fill('Asia/Kolkata'); await form.getByLabel('Hospital location').fill('Synthetic Road, Kolkata'); }
   await operationConfirmation(page).check();
   const result = page.waitForResponse(r => /\/api\/v1\/platform\/hospitals(?:\/[^/]+)?$/.test(new URL(r.url()).pathname) &&
     r.request().method() === (operation === 'create' ? 'POST' : 'PATCH'));
@@ -38,6 +38,7 @@ test('platform facility lifecycle and public directory visibility through packag
     const publicPage = await publicContext.newPage();
     await publicPage.goto('/hospitals');
     await expect(publicPage.getByText(original, { exact: true })).toBeVisible();
+    await expect(publicPage.getByText('Synthetic Road, Kolkata',{exact:true}).first()).toBeVisible();
     await operate(page, 'rename', h.id, renamed);
     await publicPage.reload();
     await expect(publicPage.getByText(renamed, { exact: true })).toBeVisible();
@@ -139,6 +140,9 @@ test('multi-role tenant authorization, roster filtering, duplicate and cancelled
     await expect(ps.getByRole('heading', { name: 'Receptionist', exact: true })).toBeVisible();
     await expect(ps.getByRole('heading', { name: 'Doctor', exact: true })).toHaveCount(0);
     await expect(ps.getByRole('heading', { name: 'Staff roster' })).toHaveCount(0);
+    await ps.goto(`/h/${b.id}/schedule`);
+    await expect(ps.getByRole('heading',{name:'Receptionist booking'})).toBeVisible();
+    await expect(ps.getByRole('button',{name:'Check in patient'})).toBeVisible();
     expect((await request(cs, 'GET', roster(b.id), 403)).code).toBe('FORBIDDEN');
     await revoke.click();
     await pa.getByRole('button', { name: 'Cancel', exact: true }).click();

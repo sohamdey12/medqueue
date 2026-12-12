@@ -58,18 +58,32 @@ public class ProvisioningCommands {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public ProvisioningRepository.Hospital createHospital(BrowserAccounts.CurrentAccount session, String name, String zone) {
+    public ProvisioningRepository.Hospital createHospital(BrowserAccounts.CurrentAccount session, String name, String zone, String location) {
         name = ProvisioningInput.hospitalName(name);
         zone = ProvisioningInput.zone(zone);
         var actor = authorize(session, true, null);
         UUID id = UUID.randomUUID();
         var result = writes.hospital(actor.id(), id, true, name, zone, null);
         if (!"CREATED".equals(result.code())) throw new Rejected(result.code());
+        if (location != null) {
+            writes.setLocation(actor.id(),id,location(location));
+        }
         audit.recordProvisioning(actor.id(), "SUPER_ADMIN", id, "CREATE_HOSPITAL", "HOSPITAL", id,
                 null, "ACTIVE", UUID.randomUUID());
         return result.hospital();
     }
 
+    private static String location(String value) {
+        if (value.isBlank() || value.length()>160 || value.chars().anyMatch(Character::isISOControl)) throw new IllegalArgumentException();
+        return value.strip();
+    }
+    @Transactional
+    public void updateLocation(BrowserAccounts.CurrentAccount session,UUID facility,String value) {
+        var actor=authorize(session,true,facility);
+        if (!writes.activeHospital(facility)) throw new Rejected("NOT_FOUND");
+        writes.setLocation(actor.id(),facility,location(value));
+        audit.recordProvisioning(actor.id(),"SUPER_ADMIN",facility,"UPDATE_LOCATION","HOSPITAL",facility,null,"LOCATION_CHANGED",UUID.randomUUID());
+    }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProvisioningRepository.Hospital changeHospital(BrowserAccounts.CurrentAccount session, UUID id, String name, Boolean active) {
         if ((name == null) == (active == null)) throw new IllegalArgumentException("Exactly one field required.");

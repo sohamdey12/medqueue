@@ -8,19 +8,19 @@ import org.springframework.stereotype.Repository;
 /** Narrow projections only; the caller owns the authorization and consistent read transaction. */
 @Repository
 public class IdentityDirectory {
-    public record Hospital(UUID id, String name, String zoneId) {}
+    public record Hospital(UUID id, String name, String zoneId,String location) {}
     public record Staff(UUID userId, String displayName, String role, boolean active) {}
     private final JdbcTemplate jdbc;
 
     public IdentityDirectory(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
-    public DirectoryPage<Hospital> hospitals(DirectoryPage.Request page) {
-        long total = jdbc.queryForObject("SELECT count(*) FROM hospital_directory", Long.class);
+    public DirectoryPage<Hospital> hospitals(DirectoryPage.Request page, String search) {
+        long total = jdbc.queryForObject("SELECT count(*) FROM hospital_directory WHERE strpos(lower(name), lower(?)) > 0", Long.class, search);
         var items = jdbc.query("""
-                SELECT id,name,zone_id FROM hospital_directory
+                SELECT id,name,zone_id,location FROM hospital_directory WHERE strpos(lower(name), lower(?)) > 0
                 ORDER BY lower(name),id LIMIT ? OFFSET ?
                 """, (rs, n) -> new Hospital(rs.getObject("id", UUID.class), rs.getString("name"),
-                        rs.getString("zone_id")), page.size(), page.offset());
+                        rs.getString("zone_id"),rs.getString("location")), search, page.size(), page.offset());
         return new DirectoryPage<>(items, page.page(), page.size(), total);
     }
 

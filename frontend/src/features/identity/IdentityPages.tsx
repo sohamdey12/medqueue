@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { Link, Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom'
 import { PrivateQueryBoundary, useServices } from '../../app/providers'
 import type { Self } from '../../shared/api/contracts'
@@ -6,6 +6,7 @@ import type { BrowserIdentity } from './session'
 import { usePrivateDraft } from './usePrivateDraft'
 
 import { Button, Feedback, Panel } from '../../shared/ui/Primitives'
+import { PatientContact } from './Verification'
 import { WorkspaceFrame } from '../../app/Shell'
 import { WorkspaceLinks } from '../access/AccessPages'
 
@@ -20,7 +21,11 @@ export function IdentityLayout() {
   useEffect(() => {
     void identity.refresh()
     setEntered(true)
-    const onFocus = () => { if (document.visibilityState !== 'hidden') void identity.refreshOnFocus() }
+    const onFocus = () => {
+      // Returning from an email inbox must preserve the anonymous OTP form.
+      if (identity.snapshot().state === 'anonymous' && ['/register','/forgot-password'].includes(window.location.pathname)) return
+      if (document.visibilityState !== 'hidden') void identity.refreshOnFocus()
+    }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [identity])
@@ -38,36 +43,27 @@ export function IdentityLayout() {
     : <Panel className="mq-auth-panel">{body}</Panel>
 }
 
-export function AccessForm({ registration = false }: { registration?: boolean }) {
-  const { identity, self } = useOutletContext<AccountContext>()
-  if (self) return <Navigate to="/profile" replace />
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const fields = new FormData(form)
-    const email = String(fields.get('email'))
-    const password = String(fields.get('password'))
-    form.reset()
-    if (registration) void identity.register(email, String(fields.get('displayName')), password)
-    else void identity.login(email, password)
-  }
-  return <><h1>{registration ? 'Create a patient account' : 'Sign in'}</h1>
-    <form className="account-form" onSubmit={submit} key={String(registration)}>
-      <label>Email<input type="email" name="email" autoComplete="username" required maxLength={254} /></label>
-      {registration && <label>Display name<input name="displayName" autoComplete="name" required maxLength={80} pattern=".*\S.*" /></label>}
-      <label>Password<input name="password" type="password" autoComplete={registration ? 'new-password' : 'current-password'}
-        minLength={registration ? 12 : 1} maxLength={128} required /></label>
-      {registration && <small>Use 12 to 128 characters.</small>}
-      <Button>{registration ? 'Register as a patient' : 'Sign in'}</Button>
-    </form>
-    <Link to={registration ? '/login' : '/register'}>{registration ? 'Sign in' : 'Create a patient account'}</Link></>
+export function AccessForm() {
+  const {identity,self}=useOutletContext<AccountContext>()
+  const {state}=useLocation()
+  if (self) return <Navigate to="/profile" replace/>
+  return <><h1>Sign in</h1>{state?.verified && <Feedback>Account verified. Sign in to continue.</Feedback>}<form className="account-form" onSubmit={e=>{
+    e.preventDefault()
+    const form=new FormData(e.currentTarget)
+    e.currentTarget.reset()
+    void identity.login(String(form.get('email')),String(form.get('password')))
+  }}>
+    <label>Email<input name="email" type="email" required autoComplete="username"/></label>
+    <label>Password<input name="password" type="password" required maxLength={128} autoComplete="current-password"/></label>
+    <Button>Sign in</Button></form><p><Link to="/forgot-password">Forgot password?</Link></p>
+    <Link to="/register">Create a patient account</Link></>
 }
 
 export function Profile() {
   const { identity, self } = useOutletContext<AccountContext>()
   const draft = usePrivateDraft('profile')
   if (!self) return <Navigate to="/login" replace />
-  return <><h1>Your profile</h1><p>{self.email}</p><p>Account type: {self.kind}</p><WorkspaceLinks self={self} />{self.kind === 'PATIENT' && <p><Link to="/appointments">My appointments</Link></p>}
+  return <><h1>Your profile</h1><p>{self.email}</p><p>Account type: {self.kind}</p><WorkspaceLinks self={self} />{self.kind==='PATIENT' && <PatientContact/>}{self.kind === 'PATIENT' && <p><Link to="/appointments">My appointments</Link></p>}
     <form className="account-form" onSubmit={event => {
       event.preventDefault()
       void identity.rename(String(new FormData(event.currentTarget).get('displayName')))

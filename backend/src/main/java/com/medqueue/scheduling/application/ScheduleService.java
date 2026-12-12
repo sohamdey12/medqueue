@@ -60,6 +60,12 @@ public class ScheduleService {
     }
     private static OffsetDateTime midnight(LocalDate date,ZoneId zone) { return date.atStartOfDay(zone).toOffsetDateTime(); }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public DirectoryPage<ScheduleRepository.DirectoryDoctor> findDoctors(String search, UUID doctor, DirectoryPage.Request page) {
+        String term = search == null ? "" : search.strip();
+        if (term.length() > 100) throw new IllegalArgumentException();
+        return schedules.findDoctors(term, doctor, page);
+    }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public DirectoryPage<ScheduleRepository.Department> departments(UUID h,DirectoryPage.Request p) { zone(h); return schedules.departments(h,p); }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public DirectoryPage<ScheduleRepository.Doctor> doctors(UUID h,UUID dep,String specialty,DirectoryPage.Request p) {
@@ -91,10 +97,17 @@ public class ScheduleService {
         catch (DataIntegrityViolationException e) { if (state(e,"23505")) throw denied("NAME_IN_USE"); throw e; }
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
-    public ScheduleRepository.Doctor assign(BrowserAccounts.CurrentAccount session,UUID h,UUID d,UUID dep,String specialty,int minutes) {
+    public ScheduleRepository.Doctor updateQualifications(BrowserAccounts.CurrentAccount session, UUID h, UUID d,String qualifications) {
+        identityWrites.lockPrivilegedIdentityWrites(); var actor=current(session); admin(actor,h); doctor(h,d);
+        if (!schedules.updateQualifications(h,d,ScheduleInput.name(qualifications))) throw denied("NOT_FOUND");
+        audit(actor,"HOSPITAL_ADMIN",h,"UPDATE_QUALIFICATIONS","DOCTOR_ASSIGNMENT",d,null,"QUALIFICATIONS_CHANGED");
+        return doctor(h,d);
+    }
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public ScheduleRepository.Doctor assign(BrowserAccounts.CurrentAccount session,UUID h,UUID d,UUID dep,String specialty,int minutes,String qualifications) {
         identityWrites.lockPrivilegedIdentityWrites(); var actor=current(session); admin(actor,h); zone(h);
         if (!schedules.activeDepartment(h,dep)||!schedules.eligibleDoctor(h,d)) throw denied("NOT_FOUND");
-        try { var result=schedules.assign(h,d,dep,ScheduleInput.name(specialty),ScheduleInput.minutes(minutes)); audit(actor,"HOSPITAL_ADMIN",h,"ASSIGN_DOCTOR","DOCTOR_ASSIGNMENT",d,null,"ASSIGNED"); return result; }
+        try { var result=schedules.assign(h,d,dep,ScheduleInput.name(specialty),ScheduleInput.minutes(minutes),qualifications==null?null:ScheduleInput.name(qualifications)); audit(actor,"HOSPITAL_ADMIN",h,"ASSIGN_DOCTOR","DOCTOR_ASSIGNMENT",d,null,"ASSIGNED"); return result; }
         catch (DataIntegrityViolationException e) { if (state(e,"23505")) throw denied("ASSIGNMENT_EXISTS"); throw e; }
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)

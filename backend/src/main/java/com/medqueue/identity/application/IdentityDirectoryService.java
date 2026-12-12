@@ -26,8 +26,10 @@ public class IdentityDirectoryService {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public DirectoryPage<IdentityDirectory.Hospital> hospitals(DirectoryPage.Request page) {
-        return directory.hospitals(page);
+    public DirectoryPage<IdentityDirectory.Hospital> hospitals(DirectoryPage.Request page, String search) {
+        String term = search == null ? "" : search.strip();
+        if (term.length() > 100) throw new IllegalArgumentException();
+        return directory.hospitals(page, term);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

@@ -20,14 +20,19 @@ it('registers only patient fields and requires a separate login', async () => {
   let submitted: unknown
   open('/register', (path, options) => {
     if (path.endsWith('/me')) return problem(401, 'AUTH_REQUIRED')
+    if (path.includes('/verification')) return new Response(null,{status:204})
     submitted = JSON.parse(String(options?.body))
     return Response.json({ id: self.id, displayName: 'Sample' }, { status: 201 })
   })
   await screen.findByRole('heading', { name: 'Create a patient account' })
   fill('Email', self.email); fill('Display name', 'Sample'); fill('Password', ' synthetic input ')
+  fill('Home address','Synthetic address'); fill('Date of birth','1990-01-01'); fill('Gender','Prefer not to say'); fill('Phone number with country code','+919876543210')
   fireEvent.click(screen.getByRole('button', { name: 'Register as a patient' }))
-  expect(await screen.findByText('Patient account created. Sign in to continue.')).toBeTruthy()
-  expect(submitted).toEqual({ email: self.email, displayName: 'Sample', password: ' synthetic input ' })
+  fireEvent.click(await screen.findByRole('button',{name:'Send code'}))
+  await screen.findByLabelText('Verification code'); fill('Verification code','382701')
+  fireEvent.click(screen.getByRole('button',{name:'Verify code'}))
+  expect(await screen.findByText('Account verified. Sign in to continue.')).toBeTruthy()
+  expect(submitted).toEqual({ email: self.email, displayName: 'Sample', password: ' synthetic input ',address:'Synthetic address',gender:'Prefer not to say',birthDate:'1990-01-01',phone:'+919876543210' })
   expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('')
 })
 it('supports deep link, login, own-name edit and logout with current session reads', async () => {

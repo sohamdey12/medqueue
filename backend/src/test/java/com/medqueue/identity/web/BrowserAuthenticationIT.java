@@ -41,6 +41,12 @@ class BrowserAuthenticationIT {
     private static final AtomicReference<Instant> TIME = new AtomicReference<>(Instant.now());
     @Configuration(proxyBeanMethods = false)
     static class TestClockConfig {
+        @Bean @Primary com.medqueue.identity.infrastructure.VerifyDelivery syntheticDelivery(org.springframework.core.env.Environment env) {
+            return new com.medqueue.identity.infrastructure.VerifyDelivery(env) {
+                @Override public String send(String destination,String channel) { return "VE"+UUID.randomUUID().toString().replace("-",""); }
+                @Override public boolean approve(String sid,String code) { return code.equals("382701"); }
+            };
+        }
         @Bean @Primary Clock testClock() {
             return new Clock() {
                 @Override public ZoneId getZone() { return ZoneOffset.UTC; }
@@ -347,7 +353,8 @@ class BrowserAuthenticationIT {
         var ids = new java.util.HashSet<String>();
         for (int i = 0; i < page.path("items").size(); i++) {
             JsonNode hospital = page.path("items").get(i);
-            assertEquals(3, hospital.size());
+            assertEquals(4, hospital.size());
+            assertTrue(hospital.has("location"));
             assertTrue(hospital.has("id") && hospital.has("name") && hospital.has("zoneId"));
             ids.add(hospital.path("id").asText());
         }
@@ -466,10 +473,15 @@ class BrowserAuthenticationIT {
     }
 
     private String registrationBody(String email, String name, String password) {
-        return json.writeValueAsString(Map.of("email", email, "displayName", name, "password", password));
+        return json.writeValueAsString(Map.of("email", email, "displayName", name, "password", password,"phone","+919876543210","address","Synthetic address","gender","Unspecified","birthDate","1990-01-01"));
     }
 
     private HttpResponse<String> register(Session session, String email, String name, String password) throws Exception {
+        var start=request("POST","/auth/verification",session.cookie(),ORIGIN,session.header(),session.token(),
+                json.writeValueAsString(Map.of("purpose","register","channel","email","destination",email)),false);
+        if (start.statusCode()!=204) return start;
+        var check=request("POST","/auth/verification/check",session.cookie(),ORIGIN,session.header(),session.token(),"{\"code\":\"382701\"}",false);
+        if (check.statusCode()!=204) return check;
         return request("POST", "/auth/register", session.cookie(), ORIGIN, session.header(), session.token(),
                 registrationBody(email, name, password), false);
     }
@@ -519,9 +531,55 @@ class BrowserAuthenticationIT {
         assertEquals(id.toString(), body(me(signedIn.cookie(), false)).path("id").asText());
     }
 
+    private HttpResponse<String> identityPost(Session s,String path,Map<String,String> body) throws Exception {
+        return request("POST",path,s.cookie(),ORIGIN,s.header(),s.token(),json.writeValueAsString(body),false);
+    }
+
+    @Test void olderPatientCanEnrollContactOnceWithCurrentPassword() throws Exception {
+        var patient=directoryAccount("PATIENT",true);
+        var member=csrf(authenticated(patient));
+        var fields=new java.util.HashMap<>(Map.of("phone","+918888888888","address","Synthetic address",
+                "gender","Unspecified","birthDate","1990-01-01","password","incorrect"));
+        problem(identityPost(member,"/me/contact",fields),403,"FORBIDDEN");
+        fields.put("password",patient.password());
+        assertEquals(204,identityPost(member,"/me/contact",fields).statusCode());
+        problem(identityPost(member,"/me/contact",fields),409,"ACCOUNT_UNAVAILABLE");
+        assertFalse(body(request("GET","/me/contact",member.cookie(),null,null,null,null,false)).path("details").path("phoneVerified").asBoolean());
+    }
+
+    @Test void verifiedPhoneRecoveryRequiresPossessionAndInvalidatesPriorSessions() throws Exception {
+        String email=UUID.randomUUID()+"@example.test", password=UUID.randomUUID().toString();
+        Session anon=csrf(null);
+        assertEquals(201,register(anon,email,"Recovery sample",password).statusCode());
+        Session member=csrf(cookie(login(anon,email,password)));
+        String phone="+919876543210";
+        var contact=body(request("GET","/me/contact",member.cookie(),null,null,null,null,false)).path("details");
+        assertEquals(phone,contact.path("phone").asText());
+        assertFalse(contact.path("phoneVerified").asBoolean());
+        Session reset=csrf(null);
+        Map<String,String> recover=Map.of("purpose","recover","channel","sms","destination",phone);
+        var correct=Map.of("code","382701");
+        assertEquals(204,identityPost(reset,"/auth/verification",recover).statusCode());
+        problem(identityPost(reset,"/auth/verification/check",correct),400,"INVALID_CODE");
+        assertEquals(204,identityPost(member,"/auth/verification",Map.of("purpose","phone","channel","sms","destination",phone)).statusCode());
+        assertEquals(204,identityPost(member,"/auth/verification/check",correct).statusCode());
+        assertEquals(204,identityPost(reset,"/auth/verification",recover).statusCode());
+        problem(identityPost(reset,"/auth/verification/check",Map.of("code","000000")),400,"INVALID_CODE");
+        problem(identityPost(csrf(null),"/auth/verification/check",correct),400,"INVALID_CODE");
+        assertEquals(204,identityPost(reset,"/auth/verification/check",correct).statusCode());
+        var replacement=Map.of("password",UUID.randomUUID().toString());
+        assertEquals(204,identityPost(reset,"/auth/reset",replacement).statusCode());
+        problem(identityPost(reset,"/auth/reset",replacement),400,"VALIDATION_FAILED");
+        problem(me(member.cookie(),false),401,"AUTH_REQUIRED");
+        problem(login(reset,email,password),401,"BAD_CREDENTIALS");
+        assertEquals(200,login(reset,email,replacement.get("password")).statusCode());
+    }
+
     @Test void registrationRejectsPrivilegeInjectionMalformedBodiesAndMissingSecurityHeaders() throws Exception {
         String email = UUID.randomUUID() + "@example.test", password = UUID.randomUUID().toString();
         String payload = registrationBody(email, "Synthetic Patient", password);
+        var noProof=csrf(null);
+        problem(request("POST","/auth/register",noProof.cookie(),ORIGIN,noProof.header(),noProof.token(),payload,false),400,"VALIDATION_FAILED");
         Session pre = csrf(null);
         problem(request("POST", "/auth/register", pre.cookie(), null, pre.header(), pre.token(), payload, false), 403, "FORBIDDEN");
         problem(request("POST", "/auth/register", pre.cookie(), "https://foreign.example", pre.header(), pre.token(), payload, false), 403, "FORBIDDEN");
@@ -1211,6 +1269,13 @@ class BrowserAuthenticationIT {
         Session admin=csrf(authenticated(local)), clinician=csrf(authenticated(doctor)), member=csrf(authenticated(patient));
         UUID dep=scheduleDepartment(admin,h,"Medicine"), dep2=scheduleDepartment(admin,other,"Medicine");
         scheduleAssignment(admin,h,doctor.id(),dep);scheduleAssignment(admin,other,doctor.id(),dep2);
+        var matching = body(request("GET","/hospitals?q="+h,null,null,null,null,null,false));
+        assertEquals(1,matching.path("total").asInt());
+        assertEquals(h.toString(),matching.path("items").get(0).path("id").asText());
+        var found = request("GET","/doctors?q=mEDiCine",null,null,null,null,null,false);
+        assertEquals(200,found.statusCode());
+        assertTrue(body(found).path("total").asInt() >= 2);
+        assertEquals(0,body(request("GET","/doctors?q=%25",null,null,null,null,null,false)).path("total").asInt());
         String day=scheduleDay(), path="/hospitals/"+h+"/sessions";
         problem(provision(member,"POST",path,scheduleBody(doctor.id(),day,"09:00","10:00")),403,"FORBIDDEN");
         var r=provision(clinician,"POST",path,scheduleBody(doctor.id(),day,"09:00","10:00"));assertEquals(201,r.statusCode());

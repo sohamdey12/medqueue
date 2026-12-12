@@ -31,8 +31,8 @@ class IdentityDirectoryController {
     @GetMapping
     Object hospitals(HttpServletRequest request, HttpServletResponse response) throws IOException {
         try {
-            validateQuery(request, Set.of("page", "size"));
-            return directory.hospitals(page(request));
+            validateQuery(request, Set.of("page", "size", "q"));
+            return directory.hospitals(page(request), request.getParameter("q"));
         } catch (IllegalArgumentException invalid) {
             problems.write(request, response, 400, "VALIDATION_FAILED", "Invalid directory query.");
         } catch (DataAccessException | TransactionException unavailable) {

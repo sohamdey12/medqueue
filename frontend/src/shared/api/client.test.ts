@@ -27,7 +27,7 @@ it('maps all directory and provisioning operations to accepted contracts', async
   const staffRef = {staffUserId:id}
   const empty = () => new Response(null,{status:204})
   const cases: { method: string; path: string; body?: unknown; response: () => Response; invoke: (api:ApiClient)=>Promise<unknown> }[] = [
-    {method:'POST',path:'/auth/register',body:{email:'test@example.test',displayName:'Synthetic',password:'synthetic'},response:()=>json({id,displayName:'Synthetic'},201),invoke:api=>api.register({email:'test@example.test',displayName:'Synthetic',password:'synthetic'})},
+    {method:'POST',path:'/auth/register',body:{email:'test@example.test',displayName:'Synthetic',password:'synthetic',phone:'+919876543210',address:'Example',gender:'Unspecified',birthDate:'1990-01-01'},response:()=>json({id,displayName:'Synthetic'},201),invoke:api=>api.register({email:'test@example.test',displayName:'Synthetic',password:'synthetic',phone:'+919876543210',address:'Example',gender:'Unspecified',birthDate:'1990-01-01'})},
     {method:'PATCH',path:'/me',body:{displayName:'New'},response:()=>json({...identity,displayName:'New'}),invoke:api=>api.updateProfile('New')},
     {method:'GET',path:'/hospitals?page=0&size=20',response:()=>json({items:[hospital],page:0,size:20,total:1}),invoke:api=>api.hospitals()},
     {method:'GET',path:`/hospitals/${id}/staff?page=1&size=10&role=DOCTOR`,response:()=>json({items:[{userId:id,displayName:'Synthetic',role:'DOCTOR',active:true}],page:1,size:10,total:11}),invoke:api=>api.roster(id,1,10,'DOCTOR')},

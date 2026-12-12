@@ -1,5 +1,50 @@
 # Project status
 
+## 12 December 2026 · Patient onboarding, recovery and directory metadata
+
+V12 preserves earlier account and hospital data and adds patient contact details, hospital location and doctor qualifications. Administrators can maintain metadata for existing directory entries. Registration requires an approved email or SMS challenge. Email-verified patients can separately verify a recovery phone. Older patients can enroll contact details with their current password. A password reset invalidates previous sessions and consumes its recovery grant.
+
+Twilio Verify manages code issuance and checking for both channels. Email delivery uses the Verify service's SendGrid integration. This keeps OTPs out of application storage and makes provider availability a dependency for onboarding and recovery. The isolated browser suite uses a private HTTP fixture with synthetic codes. Live delivery still requires configured provider credentials and an authorized test recipient.
+
+**Verification environment.** Docker Desktop's API timed out during interactive bootstrap of isolated project `medqueue-4d-7674472f67ea67c336a2b5ce`. The owner requested keeping Docker running. Retained the project and ended the unresponsive verification clients. The native fallback used new password-protected, loopback-only PostgreSQL 18.7 clusters and stopped only those test servers. Its Chromium run used the packaged JAR, built frontend, synthetic Verify HTTP service and a local test gateway. It did not exercise the final Compose and Nginx configuration. The isolated Compose runner now saves before/after inventories and identifies missing resources on a failed preservation check.
+
+| Command or check | Evidence |
+| --- | --- |
+| `npm run build` and `npm test -- --maxWorkers=2` in frontend | Strict TypeScript and production build passed. All 94 tests passed. |
+| `node --test e2e/scripts/isolation.test.mjs e2e/scripts/safe-reporter.test.mjs` | Eight passed. |
+| `mvnw.cmd -DskipTests package` in backend | Executable JAR built. |
+| `mvnw.cmd "-Dtest=*Test,*IT" verify` in an isolated copy | 85 passed, zero failures, errors or skips. Only the test database startup/connection was substituted with fresh native PostgreSQL 18.7. Populated upgrade through V12, verified-phone enrollment, OTP recovery and prior-session invalidation passed. Evidence in `%TEMP%/mq-final-backend-k97wtyuc/maven.log`. |
+| `node node_modules/@playwright/test/cli.js test` on the isolated native stack | 14 discovered, 14 passed. Patient registration, wrong-code handling, SMS reset, booking and queue tracking; doctor queue transitions; receptionist booking; clinical-staff session access; hospital administrator and platform administrator provisioning and isolation. Synthetic HTTP delivery for email and SMS. Evidence in `%TEMP%/mq-final-browser-rz73thdv/browser-results.json`. |
+
+The populated-upgrade regression now compares all pre-existing hospital columns and asserts that existing locations start unknown. The browser test targets the exact code input. An earlier browser run also timed out during a host clock jump. The final run used the ordinary test timeouts.
+
+**Docker and Nginx follow-up.** Both Compose files passed `docker compose --env-file .env.example -f <file> config --quiet` with synthetic environment values. Assertions on the resolved Compose JSON confirmed that only the web service publishes a port, provider variables go only to the backend, and production uses read-only web mounts, HTTPS port 443 and an external database volume. A bounded `docker --context desktop-linux version` call timed out after eight seconds. Docker Desktop stayed running.
+
+**Native proxy verification.** `python -X utf8 %TEMP%/mq-nginx-62a5686c-1270-455a-a5f0-70ee7dde2523-tls.py` passed with official Windows Nginx 1.30.8, the packaged JAR, the built SPA and temporary PostgreSQL 18.7. Both repository server blocks passed `nginx -t` with loopback endpoints and temporary file paths. Both served the SPA deep link and a byte-identical JavaScript asset, reported readiness UP, returned 401 for anonymous self access and 404 for public Actuator access, and issued an HttpOnly cookie. The HTTPS case also passed with certificate verification on both legs, HSTS, a Secure cookie and a 404 for a missing asset. The packaged Alpine image, Compose DNS, runtime mounts and container health checks still need a responsive engine.
+
+**Provider setup.** All three Twilio settings are present in the ignored local environment file and match the expected formats. Live SMS approval and SendGrid sender configuration are unverified. The frontend production build and offline backend packaging passed again on 12 December. The packaging command skipped tests. The [provider setup and receipt checks](docs/otp-delivery.md) cover both trials, restricted permissions, environment injection and the patient registration and recovery flows. Real email and SMS receipts remain pending. The next release gates are container runtime verification and owner-controlled live delivery. Suggested commit message: `docs: record Nginx verification and configure trial OTP delivery`.
+
+
+## 12 December 2026 · Patient discovery candidate, browser gate open
+
+The patient home supports hospital-name search, direct doctor discovery and About navigation. Each doctor result identifies the hospital and department. Profiles show participating hospitals and the next published session per assignment. A confirmed patient booking navigates to upcoming appointments after account revalidation.
+
+Search runs in PostgreSQL before pagination so patients can find hospitals beyond the first page. The directory uses active assignments and published sessions. An open session can be full, so booking still checks individual slots.
+
+| Command or check | Observed result |
+| --- | --- |
+| frontend: npm ci --include=dev, npm run build | Locked dependencies restored, strict typecheck and production bundle passed. |
+| frontend: npm test -- --maxWorkers=2 | 94 passed. Earlier concurrent runs timed out on one directory DOM assertion. |
+| backend: mvnw.cmd -Dtest=*Test,*IT verify with TESTCONTAINERS_HOST_OVERRIDE=127.0.0.1 | 83 passed on real PostgreSQL 18.7, zero skipped. V1–V11 and executable JAR passed. First run experienced JDBC socket timeouts. |
+| node --test e2e/scripts/isolation.test.mjs e2e/scripts/safe-reporter.test.mjs | Eight passed. |
+| e2e: node scripts/run-isolated.mjs | Fresh local stack reached readiness and bootstrap. Playwright was missing locally at suite startup. Restored with npm ci. Preservation guard subsequently reported a missing pre-existing resource. The runner held the initial inventory in memory and did not identify the missing ID. Concurrent Testcontainers cleanup is a possible cause, unconfirmed. Retain project medqueue-4d-6087067c5657d95a8fdee224 and runtime evidence medqueue-4d-runtime-Wn25xJ. Full browser gate remains open. |
+| Read-only Chromium check on isolated stack, 320 px wide | Home hospital search, empty results, Doctors navigation, About and About page width passed. This stack predates the final profile-hours and booking redirect edits. |
+
+Outstanding request includes hospital location, doctor qualifications, additional patient profile fields, registration verification through SendGrid or Twilio Verify, verified-phone recovery, and final patient and staff walkthroughs. Next gate is reconciling the resource-preservation failure and verifying the final packaged checkout before advancing to identity changes. Provider selection is confirmed. No real delivery or deployment occurred.
+
+Suggested commit message: `feat: add searchable patient hospital and doctor directories`.
+
+
 ## Current gate — scheduling and patient booking candidate
 
 FQ-2 accepted at e35582a91eabb997e608198dffbfc0edf4ad114e (tree ad0d0174fbd8b65a780ae840f73ab3df82ae70d2), 173 regression results and 28 viewport checks. Owner authorized accelerated core implementation. This candidate adds V8 scheduling and V9 patient booking/cancellation, real API and UI, without new dependencies or changing V1–V7. Five isolation guards passed; Java syntax parsing and TypeScript syntax transpilation passed. Full dependency-aware builds, PostgreSQL migrations and 186 expected regression cases require isolated verification. No owner repository modifications or deployment. Remaining: department/assignment editing, atomic rescheduling, receptionist booking, resolution of started visits, queues, realtime, final quality review. Historical gates below are superseded.

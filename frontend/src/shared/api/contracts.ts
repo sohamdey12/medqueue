@@ -2,9 +2,16 @@ export const roles = ['HOSPITAL_ADMIN', 'DOCTOR', 'RECEPTIONIST', 'CLINICAL_STAF
 export type Role = typeof roles[number]
 export type SubordinateRole = Exclude<Role, 'HOSPITAL_ADMIN'>
 export type Membership = { hospitalId: string; role: Role }
+export type Registration = {email:string; displayName:string; password:string; phone:string; address:string; gender:string; birthDate:string}
+export const contact = (v:unknown) => {
+  const details=record(v).details
+  if (details === null) return null
+  const d=record(details)
+  return {phone:text(d.phone),address:text(d.address),gender:text(d.gender),birthDate:text(d.birthDate),phoneVerified:bool(d.phoneVerified)}
+}
 export type Profile = { id: string; displayName: string }
 export type Self = Profile & { email: string; kind: 'PATIENT' | 'STAFF' | 'SUPER_ADMIN'; memberships: Membership[] }
-export type HospitalDirectoryItem = { id: string; name: string; zoneId: string }
+export type HospitalDirectoryItem = { location?: string; id: string; name: string; zoneId: string }
 export type Hospital = HospitalDirectoryItem & { active: boolean }
 export type Staff = { userId: string; displayName: string; role: Role; active: boolean }
 export type Grant = { hospitalId: string; userId: string; role: Role; active: true }
@@ -36,7 +43,7 @@ export const self: Decoder<Self> = v => {
   if (kind !== 'STAFF' && memberships.length) return fail()
   return { ...profile(o), email: text(o.email), kind, memberships }
 }
-export const directoryItem: Decoder<HospitalDirectoryItem> = v => { const o = record(v); return { id: uuid(o.id), name: text(o.name), zoneId: text(o.zoneId) } }
+export const directoryItem: Decoder<HospitalDirectoryItem> = v => { const o = record(v); return { id: uuid(o.id), name: text(o.name), zoneId: text(o.zoneId), ...(o.location ? {location:text(o.location)} : {}) } }
 export const hospital: Decoder<Hospital> = v => { const o = record(v); return { ...directoryItem(o), active: bool(o.active) } }
 export const staff: Decoder<Staff> = v => { const o = record(v); return { userId: uuid(o.userId), displayName: text(o.displayName), role: role(o.role), active: bool(o.active) } }
 export const grant: Decoder<Grant> = v => { const o = record(v); if (o.active !== true) return fail(); return { hospitalId: uuid(o.hospitalId), userId: uuid(o.userId), role: role(o.role), active: true } }
@@ -48,7 +55,13 @@ export const page = <T>(decode: Decoder<T>): Decoder<Page<T>> => v => {
 }
 
 export type Department = { id: string; name: string }
-export type Doctor = { doctorId: string; hospitalId: string; departmentId: string; displayName: string; specialty: string; defaultMinutes: number }
+export const directoryDoctor = (v: unknown) => {
+  const o = record(v)
+  return { doctorId: uuid(o.doctorId), hospitalId: uuid(o.hospitalId), displayName: text(o.displayName),
+    qualifications: o.qualifications ? text(o.qualifications) : undefined, specialty: text(o.specialty), hospitalName: text(o.hospitalName), departmentName: text(o.departmentName),
+    nextSession: o.startsAt == null && o.endsAt == null ? null : timeRange(o) }
+}
+export type Doctor = { qualifications?: string; doctorId: string; hospitalId: string; departmentId: string; displayName: string; specialty: string; defaultMinutes: number }
 export type ConsultationSession = { id: string; doctorId: string; startsAt: string; endsAt: string; slotMinutes: number; queueState: 'OPEN' | 'CLOSED'; zoneId: string }
 export type AvailableSlot = { sessionId: string; slotNo: number; startsAt: string; endsAt: string; zoneId: string }
 export type SlotState = { sessionId: string; slotNo: number; blocked: boolean }
@@ -57,7 +70,7 @@ const slotNumber = (v: unknown) => { const n = integer(v); return n >= 1 && n <=
 const instant = (v: unknown) => { const s = text(v); return /T.*(?:Z|[+-]\d\d:\d\d)$/.test(s) && Number.isFinite(Date.parse(s)) ? s : fail() }
 const timeRange = (o: Record<string, unknown>) => { const startsAt = instant(o.startsAt), endsAt = instant(o.endsAt); if (Date.parse(endsAt) <= Date.parse(startsAt)) return fail(); return { startsAt, endsAt, zoneId: text(o.zoneId) } }
 export const department: Decoder<Department> = v => { const o = record(v); return { id: uuid(o.id), name: text(o.name) } }
-export const doctor: Decoder<Doctor> = v => { const o = record(v); return { doctorId: uuid(o.doctorId), hospitalId: uuid(o.hospitalId), departmentId: uuid(o.departmentId), displayName: text(o.displayName), specialty: text(o.specialty), defaultMinutes: slotLength(o.defaultMinutes) } }
+export const doctor: Decoder<Doctor> = v => { const o = record(v); return { doctorId: uuid(o.doctorId), hospitalId: uuid(o.hospitalId), departmentId: uuid(o.departmentId), displayName: text(o.displayName), qualifications: o.qualifications ? text(o.qualifications) : undefined, specialty: text(o.specialty), defaultMinutes: slotLength(o.defaultMinutes) } }
 export const consultationSession: Decoder<ConsultationSession> = v => { const o = record(v); if (o.queueState !== 'OPEN' && o.queueState !== 'CLOSED') return fail(); return { id: uuid(o.id), doctorId: uuid(o.doctorId), ...timeRange(o), slotMinutes: slotLength(o.slotMinutes), queueState: o.queueState } }
 export const availableSlot: Decoder<AvailableSlot> = v => { const o = record(v); return { sessionId: uuid(o.sessionId), slotNo: slotNumber(o.slotNo), ...timeRange(o) } }
 export const slotState: Decoder<SlotState> = v => { const o = record(v); return { sessionId: uuid(o.sessionId), slotNo: slotNumber(o.slotNo), blocked: bool(o.blocked) } }

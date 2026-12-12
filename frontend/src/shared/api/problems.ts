@@ -1,6 +1,6 @@
 // Do not retain raw error bodies: proxy responses and unexpected errors may contain private details.
 const messages: Record<string, string> = {
-  BAD_CREDENTIALS: 'Invalid credentials.', AUTH_REQUIRED: 'Sign in to continue.',
+  INVALID_CODE:'Incorrect or expired verification code.', BAD_CREDENTIALS: 'Invalid credentials.', AUTH_REQUIRED: 'Sign in to continue.',
   FORBIDDEN: 'Access denied.', CSRF_INVALID: 'Request verification expired. Try again explicitly.',
   NOT_FOUND: 'The requested resource is unavailable.', VALIDATION_FAILED: 'Check the submitted values.',
   LAST_ADMIN: 'This change would remove a required administrator.', GRANT_EXISTS: 'This role is already assigned.',

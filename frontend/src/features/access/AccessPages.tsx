@@ -1,11 +1,12 @@
 import { useLayoutEffect, useState } from 'react'
-import { Link, Navigate, useOutletContext, useParams } from 'react-router-dom'
+import { Link, Navigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useServices } from '../../app/providers'
 import { ApiProblem } from '../../shared/api/client'
 import { roles, type Role, type Self, type SubordinateRole } from '../../shared/api/contracts'
 import type { AccountContext } from '../identity/IdentityPages'
 import { Button, Feedback, Panel } from '../../shared/ui/Primitives'
+import { DirectorySearch } from './Discovery'
 import { GrantForm, PlatformForms, ConfirmCommand } from './Commands'
 import { usePrivateDraft } from '../identity/usePrivateDraft'
 
@@ -30,14 +31,21 @@ function Paging({ page, total, select }: { page: number; total: number; select: 
 }
 
 export function Hospitals() {
+  const [params] = useSearchParams()
+  const search = params.get('q') ?? ''
+  return <HospitalResults key={search} search={search}/>
+}
+
+function HospitalResults({search}: {search: string}) {
   const { api } = useServices()
   const [page, select] = useState(0)
-  const result = useQuery({ queryKey: ['hospitals', page], staleTime: 30_000, refetchOnMount: 'always', queryFn: ({ signal }) => api.hospitals(page, 20, { signal }) })
-  return <Panel className="mq-public-enter"><div className="mq-section-heading"><div><p className="eyebrow">Care directory</p><h1>Active hospitals</h1></div><Button variant="secondary" disabled={result.isFetching} onClick={() => void result.refetch()}>Refresh directory</Button></div>
+  const result = useQuery({ queryKey: ['hospitals', page, search], staleTime: 30_000, refetchOnMount: 'always', queryFn: ({ signal }) => api.hospitals(page, 20, { signal }, search) })
+  return <Panel className="mq-public-enter"><div className="mq-section-heading"><div><p className="eyebrow">Care directory</p><h1>Find Hospitals</h1></div><Button variant="secondary" disabled={result.isFetching} onClick={() => void result.refetch()}>Refresh directory</Button></div>
+    <DirectorySearch target="/hospitals" initial={search}/>
     {result.isPending ? <Feedback tone="loading">Loading hospitals…</Feedback> : result.isError
       ? <><Feedback tone="error">Hospital directory unavailable.</Feedback><Button onClick={() => void result.refetch()}>Retry directory</Button></>
       : <>{!result.data.items.length && <p>No active hospitals on this page.</p>}
-        <ul className="mq-record-grid">{result.data.items.map(h => <li key={h.id}><strong>{h.name}</strong> · {h.zoneId}<br/>Hospital ID: {h.id}<p><Link to={`/hospitals/${h.id}/doctors`}>Doctors and availability</Link></p></li>)}</ul>
+        <ul className="mq-record-grid">{result.data.items.map(h => <li key={h.id}><h2>{h.name}</h2><p>{h.location ?? 'Location not listed'}</p><details><summary>Hospital reference</summary>{h.id}</details><p><Link to={`/hospitals/${h.id}/doctors`}>Doctors and availability</Link></p></li>)}</ul>
         <Paging page={page} total={result.data.total} select={select} /></>}
   </Panel>
 }

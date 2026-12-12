@@ -23,8 +23,9 @@ it('sends an explicit idempotency key and CSRF token for patient booking',async(
   const [url,options]=fetcher.mock.calls[1];expect(url).toBe('/api/v1/appointments');expect(new Headers(options?.headers).get('Idempotency-Key')).toBe(a);expect(new Headers(options?.headers).get('X-CSRF-TOKEN')).toBe('synthetic');expect(JSON.parse(String(options?.body))).toEqual({sessionId:s,slotNo:1})
 })
 it('shows real public availability and an explicit booking link without resolving private identity',async()=>{
-  const fetcher=vi.fn(async (url:string)=>url.includes('/slots?')?page([slot]):Response.json({status:404},{status:404}))
+  const fetcher=vi.fn(async (url:string)=>url.includes('/slots?')?page([slot]):url.includes('/doctors?')?page([]):Response.json({doctorId:d,hospitalId:h,departmentId:a,displayName:'Dr Sample',specialty:'Medicine',defaultMinutes:15}))
   vi.stubGlobal('fetch',fetcher);render(<AppProviders><MemoryRouter initialEntries={[`/hospitals/${h}/doctors/${d}`]}><App/></MemoryRouter></AppProviders>)
+  expect(await screen.findByRole('heading',{name:'Dr Sample'})).toBeTruthy()
   expect(await screen.findByRole('link',{name:'Continue to book an appointment'})).toBeTruthy();expect(fetcher.mock.calls.some(([url])=>url.endsWith('/me'))).toBe(false)
 })
 it('denies non-patient appointment screens before requesting private appointment data',async()=>{

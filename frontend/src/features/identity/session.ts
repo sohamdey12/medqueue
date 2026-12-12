@@ -91,7 +91,8 @@ export class BrowserIdentity {
     this.rotate()
     try {
       let notice: string
-      try { await command(); notice = typeof success === 'function' ? success() : success }
+      let committed = false
+      try { await command(); notice = typeof success === 'function' ? success() : success; committed = true }
       catch (error) {
         const uncertain = ((error instanceof TransportFailure || error instanceof InvalidResponse) && error.mutationOutcomeUnknown)
           || (error instanceof ApiProblem && error.status >= 500)
@@ -104,13 +105,14 @@ export class BrowserIdentity {
         this.invalidated = false
         await this.resolve(this.rotate(), notice, false, noticeOwner)
       } while (this.invalidated)
+      return committed && this.view.state === 'member' && this.view.self.id === noticeOwner
     } finally { this.writing = false }
   }
   login(email: string, password: string) {
     return this.change('anonymous', () => this.api.login(email, password), '', true)
   }
-  register(email: string, displayName: string, password: string) {
-    return this.change('anonymous', () => this.api.register({ email, displayName, password }), 'Patient account created. Sign in to continue.')
+  register(body: import('../../shared/api/contracts').Registration) {
+    return this.change('anonymous', () => this.api.register(body), 'Patient account created. Sign in to continue.')
   }
   rename(displayName: string) {
     return this.change('member', () => this.api.updateProfile(displayName), 'Display name saved.')

@@ -85,3 +85,7 @@ V7 preserves V1–V6 and existing rows, replaces the audit shape constraint with
 ## V8–V9 candidate
 
 V8 introduces department, doctor assignment, dated sessions and generated slots. A UUID singleton-range and time-range GiST exclusion prevents doctor overlap without a database extension. V9 adds appointment, partial unique active-slot index, command receipts and inbox events. Commands serialize on the existing identity transaction advisory lock: deliberately conservative throughput for correctness with revocation and deactivation. Booking, audit, receipt and inbox write atomically. Confirmed visits must be resolved before relevant retirement or deactivation; clinical completion/no-show handling is still pending, so this candidate is for isolated synthetic verification only. V1–V7 remain unchanged.
+
+## Directory metadata and patient verification
+
+V12 adds nullable location and qualifications to hospital and doctor assignments. A private patient_contact row stores verified-phone status and demographic details only for participating patients. Its partial unique index assigns a verified phone to at most one account. An account version check makes concurrent password resets single-use and the existing password-change trigger revokes sessions.

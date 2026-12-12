@@ -34,6 +34,10 @@ public class ProvisioningRepository {
         }, actor, hospital, create, name, zone, active);
     }
 
+    public void setLocation(UUID actor, UUID facility, String location) {
+        jdbc.queryForObject("SELECT medqueue.set_facility_location(?,?,?)",Object.class,actor,facility,location);
+    }
+
     public boolean insertStaff(UUID id, String email, String name, String hash) {
         return jdbc.update("""
                 INSERT INTO account(id,email,display_name,password_hash,kind)

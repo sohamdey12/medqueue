@@ -72,7 +72,8 @@ const work = mkdtempSync(join(tmpdir(), 'medqueue-4d-runtime-'));
 const override = join(work, 'compose.override.yaml');
 const emptyEnv = join(work, 'empty.env');
 writeFileSync(emptyEnv, '# Explicitly ignore the repository dotenv file.\n', { flag: 'wx' });
-writeFileSync(override, `services:\n  backend:\n    environment:\n      MEDQUEUE_BROWSER_ORIGIN: ${origin}\n  web:\n    ports: !override\n      - "127.0.0.1:${new URL(origin).port}:80"\n`, { flag: 'wx' });
+writeFileSync(join(work,'prior-inventory.json'),JSON.stringify(prior),{flag:'wx'});
+writeFileSync(override, `services:\n  verify-fixture:\n    image: node:24.23.0-bookworm-slim\n    command: [node, /fixture.mjs]\n    volumes:\n      - ./e2e/scripts/verify-fixture.mjs:/fixture.mjs:ro\n  backend:\n    environment:\n      MEDQUEUE_VERIFY_FIXTURE: "true"\n      MEDQUEUE_BROWSER_ORIGIN: ${origin}\n  web:\n    ports: !override\n      - "127.0.0.1:${new URL(origin).port}:80"\n`, { flag: 'wx' });
 const args = ['compose', '--project-name', project, '--project-directory', root, '--env-file', emptyEnv,
   '--file', join(root, 'compose.yaml'), '--file', override];
 const compose = (command, capture = false) => docker([...args, ...command], capture);
@@ -103,11 +104,11 @@ try {
   }
   const readiness = await fetch(`${origin}/status`, { redirect: 'error', signal: AbortSignal.timeout(15000) });
   if (!readiness.ok || (await readiness.json()).status !== 'UP') throw new Error('Packaged application is not ready.');
-  if (sql("SELECT string_agg(version,',' ORDER BY installed_rank) FROM medqueue.flyway_schema_history WHERE success AND version IS NOT NULL;") !== '1,2,3,4,5,6,7,8,9,10,11')
+  if (sql("SELECT string_agg(version,',' ORDER BY installed_rank) FROM medqueue.flyway_schema_history WHERE success AND version IS NOT NULL;") !== '1,2,3,4,5,6,7,8,9,10,11,12')
     throw new Error('Unexpected Flyway migration history.');
   if (sql('SELECT (SELECT count(*) FROM medqueue.account), (SELECT count(*) FROM medqueue.hospital), (SELECT count(*) FROM medqueue.audit_event);') !== '0|0|0')
     throw new Error('Isolated database is not empty before bootstrap.');
-  console.log('PASS: exact local topology, new empty database, V1-V11 and readiness.');
+  console.log('PASS: exact local topology, new empty database, V1-V12 and readiness.');
   const bootstrap = ['run', '--no-deps', '-e', 'MEDQUEUE_BOOTSTRAP_EMAIL=admin@medqueue.example', '-e', 'SPRING_PROFILES_ACTIVE=bootstrap-admin', 'backend'];
   if (ci) call('python3', [join(e2e, 'scripts', 'bootstrap-ci.py'), 'docker', ...args, ...bootstrap], {
     childEnv: { ...env, MQ_E2E_ADMIN_PASSWORD: password }, timeout: 240_000, label: 'CI bootstrap',
@@ -133,6 +134,7 @@ try {
   console.log('PASS: 14/14 packaged browser regression cases.');
 } finally {
   const after = inventory();
+  writeFileSync(join(work,'after-inventory.json'),JSON.stringify(after),{flag:'wx'});
   assertPreserved(prior.volumes, after.volumes);
   assertPreserved(prior.containers, after.containers);
   assertPreserved(prior.networks, after.networks);

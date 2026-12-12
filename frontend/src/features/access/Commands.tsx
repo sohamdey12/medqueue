@@ -56,7 +56,7 @@ export function GrantForm({ hospital }: { hospital?: string }) {
 }
 
 const operations = {
-  create: 'Create hospital', rename: 'Rename hospital', activate: 'Activate hospital', retire: 'Deactivate hospital',
+  create: 'Create hospital', rename: 'Rename hospital', location:'Update hospital location', activate: 'Activate hospital', retire: 'Deactivate hospital',
   revoke: 'Revoke hospital administrator', deactivate: 'Deactivate account',
 }
 type Operation = keyof typeof operations
@@ -73,7 +73,8 @@ export function PlatformForms() {
     const hospital = field(data, 'hospital'), account = field(data, 'account')
     void identity.administer(undefined, async () => {
       switch (operation) {
-        case 'create': return 'Hospital created. Hospital ID: ' + (await api.createHospital(field(data, 'name'), field(data, 'zone'))).id
+        case 'create': return 'Hospital created. Hospital ID: ' + (await api.createHospital(field(data, 'name'), field(data, 'zone'), field(data, 'location'))).id
+        case 'location': await api.setLocation(hospital,field(data,'location')); break
         case 'rename': await api.updateHospital(hospital, { name: field(data, 'name') }); break
         case 'activate': case 'retire': await api.updateHospital(hospital, { active: operation === 'activate' }); break
         case 'revoke': await api.revokeAdmin(hospital, account); break
@@ -91,6 +92,7 @@ export function PlatformForms() {
     <form onSubmit={submit} key={operation} className="account-form">
       {operation !== 'create' && operation !== 'deactivate' && <IdField name="hospital" label="Hospital ID" draft={draft} />}
       {(operation === 'create' || operation === 'rename') && <label>Hospital name<input {...draft.field('name')} maxLength={120} required /></label>}
+      {(operation === 'create' || operation === 'location') && <label>Hospital location<input name="location" placeholder="Street, locality and city" maxLength={160}/></label>}
       {operation === 'create' && <label>IANA time zone<input {...draft.field('zone')} required placeholder="Asia/Kolkata" /></label>}
       {(operation === 'revoke' || operation === 'deactivate') && <IdField name="account" label="Account ID" draft={draft} />}
       <label><input type="checkbox" required /> I confirm the selected operation and target.</label><Button variant={operation === 'retire' || operation === 'revoke' || operation === 'deactivate' ? 'danger' : 'primary'}>{operations[operation]}</Button>

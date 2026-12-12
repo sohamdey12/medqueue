@@ -16,11 +16,15 @@ export function assertFresh(project, volumes, containers, networks) {
 }
 export function assertConfig(config, project, origin) {
   if (!validOrigin(origin) || config.name !== project) throw new Error('Unexpected project or origin.');
-  const { db, backend, web } = config.services ?? {};
+  const { db, backend, web, 'verify-fixture': fixture } = config.services ?? {};
   const expected = Number(origin.split(':').at(-1));
   const port = web?.ports?.[0];
   const data = db?.volumes?.filter(v => v.target === '/var/lib/postgresql');
-  if (!db || !backend || !web || Object.keys(config.services).length !== 3 ||
+  if (!db || !backend || !web || Object.keys(config.services).length !== 4 ||
+      !fixture || fixture.image !== 'node:24.23.0-bookworm-slim' || fixture.ports?.length ||
+      fixture.privileged || fixture.network_mode || fixture.volumes?.length !== 1 ||
+      fixture.volumes[0].target !== '/fixture.mjs' || !fixture.volumes[0].read_only ||
+      backend.environment?.MEDQUEUE_VERIFY_FIXTURE !== 'true' ||
       db.ports?.length || backend.ports?.length || web.ports?.length !== 1 ||
       Number(port?.target) !== 80 || Number(port?.published) !== expected || port?.host_ip !== '127.0.0.1' ||
       (port?.protocol ?? 'tcp') !== 'tcp' || backend.environment?.DB_URL !== 'jdbc:postgresql://db:5432/medqueue' ||
@@ -34,5 +38,6 @@ export function assertConfig(config, project, origin) {
   }
 }
 export function assertPreserved(before, after) {
-  if (before.some(value => !after.includes(value))) throw new Error('A pre-existing Docker resource is missing. Preserve evidence and stop.');
+  const missing = before.filter(value => !after.includes(value));
+  if (missing.length) throw new Error('Pre-existing Docker resources missing: ' + missing.join(', ') + '. Preserve evidence and stop.');
 }

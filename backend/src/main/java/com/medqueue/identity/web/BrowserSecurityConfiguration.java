@@ -92,15 +92,15 @@ class BrowserSecurityConfiguration {
                 }))
                 .authorizeHttpRequests(a -> a.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf", "/api/v1/hospitals").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf", "/api/v1/hospitals", "/api/v1/doctors").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/hospitals/{h}/departments", "/api/v1/hospitals/{h}/doctors",
                                 "/api/v1/hospitals/{h}/doctors/{d}", "/api/v1/hospitals/{h}/doctors/{d}/slots").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/hospitals/{h}/staff", "/api/v1/hospitals/{h}/sessions").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/hospitals/{h}/departments", "/api/v1/hospitals/{h}/sessions", "/api/v1/sessions/{s}/retire").authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/hospitals/{h}/doctors/{d}", "/api/v1/sessions/{s}/slots/{n}/block").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/register").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/me", "/api/v1/appointments/me", "/api/v1/appointments/{a}", "/api/v1/appointments/{a}/queue", "/api/v1/sessions/{s}/queue").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/appointments", "/api/v1/appointments/{a}/cancel", "/api/v1/appointments/{a}/check-in", "/api/v1/appointments/{a}/reschedule", "/api/v1/hospitals/{h}/appointments", "/api/v1/sessions/{s}/queue/{a}").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/hospitals/{h}/doctors/{d}", "/api/v1/hospitals/{h}/doctors/{d}/qualifications", "/api/v1/sessions/{s}/slots/{n}/block").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/verification", "/api/v1/auth/verification/check", "/api/v1/auth/reset").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/me", "/api/v1/me/contact", "/api/v1/appointments/me", "/api/v1/appointments/{a}", "/api/v1/appointments/{a}/queue", "/api/v1/sessions/{s}/queue").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/me/contact", "/api/v1/appointments", "/api/v1/appointments/{a}/cancel", "/api/v1/appointments/{a}/check-in", "/api/v1/appointments/{a}/reschedule", "/api/v1/hospitals/{h}/appointments", "/api/v1/sessions/{s}/queue/{a}").authenticated()
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/me").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout", "/api/v1/platform/hospitals",
                                 "/api/v1/platform/hospitals/{h}/admins", "/api/v1/hospitals/{h}/staff").authenticated()
@@ -127,12 +127,12 @@ class BrowserSecurityConfiguration {
 
     private static boolean protectedRoute(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        return path.equals("/api/v1/me") || path.equals("/api/v1/auth/logout")
+        return (path.equals("/api/v1/me") || path.equals("/api/v1/me/contact")) || path.equals("/api/v1/auth/logout")
                 || ("GET".equals(request.getMethod()) && (path.matches("/api/v1/appointments/[^/]+(/queue)?") || path.matches("/api/v1/sessions/[^/]+/queue")))
                 || ("POST".equals(request.getMethod()) && (path.equals("/api/v1/appointments") || path.matches("/api/v1/appointments/[^/]+/(cancel|check-in|reschedule)") || path.matches("/api/v1/sessions/[^/]+/queue/[^/]+")))
                 || ("GET".equals(request.getMethod()) && path.matches("/api/v1/hospitals/[^/]+/sessions"))
                 || ("POST".equals(request.getMethod()) && (path.matches("/api/v1/hospitals/[^/]+/(departments|sessions|appointments)") || path.matches("/api/v1/sessions/[^/]+/retire")))
-                || ("PUT".equals(request.getMethod()) && (path.matches("/api/v1/hospitals/[^/]+/doctors/[^/]+") || path.matches("/api/v1/sessions/[^/]+/slots/[^/]+/block")))
+                || ("PUT".equals(request.getMethod()) && (path.matches("/api/v1/hospitals/[^/]+/doctors/[^/]+(?:/qualifications)?") || path.matches("/api/v1/sessions/[^/]+/slots/[^/]+/block")))
                 || (("GET".equals(request.getMethod()) || "POST".equals(request.getMethod())) && path.matches("/api/v1/hospitals/[^/]+/staff"))
                 || ("POST".equals(request.getMethod()) && (path.equals("/api/v1/platform/hospitals")
                     || path.matches("/api/v1/platform/hospitals/[^/]+/admins")))

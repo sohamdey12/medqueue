@@ -57,11 +57,20 @@ export class ApiClient {
   async logout() { const generation = this.generation; try { await this.request('POST', '/auth/logout', 204, () => undefined) } finally { if (generation === this.generation) this.clearSession() } }
   me(options?: Options) { return this.request('GET', '/me', 200, c.self, undefined, options) }
   confirmActivity() { return this.request('GET', '/me', 200, c.self, undefined, {}, true) }
-  register(body: {email: string; displayName: string; password: string}) { return this.request('POST', '/auth/register', 201, c.profile, body) }
+  verify(purpose:'register'|'recover'|'phone',channel:'email'|'sms',destination:string) {
+    return this.request('POST','/auth/verification',204,()=>undefined,{purpose,channel,destination})
+  }
+  checkCode(code:string) { return this.request('POST','/auth/verification/check',204,()=>undefined,{code}) }
+  resetPassword(password:string) { return this.request('POST','/auth/reset',204,()=>undefined,{password}) }
+  enrollContact(body: Omit<c.Registration,'email'|'displayName'>) { return this.request('POST','/me/contact',204,()=>undefined,body) }
+  contact(options?: Options) { return this.request('GET','/me/contact',200,c.contact,undefined,options) }
+  register(body: c.Registration) { return this.request('POST', '/auth/register', 201, c.profile, body) }
   updateProfile(displayName: string) { return this.request('PATCH', '/me', 200, c.self, { displayName }) }
-  hospitals(page = 0, size = 20, options?: Options) { return this.request('GET', '/hospitals' + paging(page, size), 200, c.page(c.directoryItem), undefined, options) }
+  hospitals(page = 0, size = 20, options?: Options, search = '') { return this.request('GET', '/hospitals' + paging(page, size) + (search ? '&q=' + encodeURIComponent(search) : ''), 200, c.page(c.directoryItem), undefined, options) }
   roster(h: string, page = 0, size = 20, role?: c.Role, options?: Options) { return this.request('GET', `/hospitals/${pathId(h)}/staff` + paging(page, size, role), 200, c.page(c.staff), undefined, options) }
-  createHospital(name: string, zoneId: string) { return this.request('POST', '/platform/hospitals', 201, c.hospital, { name, zoneId }) }
+  createHospital(name: string, zoneId: string, location?: string) { return this.request('POST', '/platform/hospitals', 201, c.hospital, { name, zoneId, ...(location ? {location} : {}) }) }
+  setLocation(h: string, location:string) {return this.request('PATCH',`/platform/hospitals/${pathId(h)}`,204,()=>undefined,{location})}
+  setQualifications(h:string,d:string,qualifications:string) {return this.request('PUT',`/hospitals/${pathId(h)}/doctors/${pathId(d)}/qualifications`,200,c.doctor,{qualifications})}
   updateHospital(h: string, body: c.HospitalChange) { return this.request('PATCH', `/platform/hospitals/${pathId(h)}`, 200, c.hospital, body) }
   grantAdmin(h: string, body: c.StaffReference) { return this.request('POST', `/platform/hospitals/${pathId(h)}/admins`, 201, c.grant, body) }
   revokeAdmin(h: string, u: string) { return this.request('DELETE', `/platform/hospitals/${pathId(h)}/admins/${pathId(u)}`, 204, () => undefined) }
@@ -69,11 +78,17 @@ export class ApiClient {
   revokeStaff(h: string, u: string, role: c.SubordinateRole) { if (!c.roles.includes(role) || (role as c.Role) === 'HOSPITAL_ADMIN') throw new RangeError('Invalid subordinate role'); return this.request('DELETE', `/hospitals/${pathId(h)}/staff/${pathId(u)}/roles/${role}`, 204, () => undefined) }
   deactivateAccount(u: string) { return this.request('PATCH', `/platform/accounts/${pathId(u)}`, 200, c.accountState, { active: false }) }
   departments(h: string, page = 0, options?: Options) { return this.request('GET', `/hospitals/${pathId(h)}/departments` + paging(page, 20), 200, c.page(c.department), undefined, options) }
+  findDoctors(search: string, page: number, options?: Options, doctorId?: string) {
+    return this.request('GET', '/doctors' + paging(page, 20) + '&q=' + encodeURIComponent(search) + (doctorId ? '&doctorId=' + pathId(doctorId) : ''), 200, c.page(c.directoryDoctor), undefined, options)
+  }
+  doctor(h: string, d: string, options?: Options) {
+    return this.request('GET', `/hospitals/${pathId(h)}/doctors/${pathId(d)}`, 200, c.doctor, undefined, options)
+  }
   doctors(h: string, page = 0, departmentId?: string, options?: Options) { return this.request('GET', `/hospitals/${pathId(h)}/doctors` + paging(page, 20) + (departmentId ? '&departmentId=' + pathId(departmentId) : ''), 200, c.page(c.doctor), undefined, options) }
   slots(h: string, d: string, from: string, to: string, page = 0, options?: Options) { return this.request('GET', `/hospitals/${pathId(h)}/doctors/${pathId(d)}/slots` + paging(page, 20) + '&' + new URLSearchParams({ from, to }), 200, c.page(c.availableSlot), undefined, options) }
   sessions(h: string, date: string, page = 0, options?: Options) { return this.request('GET', `/hospitals/${pathId(h)}/sessions` + paging(page, 20) + '&' + new URLSearchParams({ date }), 200, c.page(c.consultationSession), undefined, options) }
   createDepartment(h: string, name: string) { return this.request('POST', `/hospitals/${pathId(h)}/departments`, 201, c.department, { name }) }
-  assignDoctor(h: string, d: string, departmentId: string, specialty: string, defaultMinutes: number) { return this.request('PUT', `/hospitals/${pathId(h)}/doctors/${pathId(d)}`, 201, c.doctor, { departmentId, specialty, defaultMinutes }) }
+  assignDoctor(h: string, d: string, departmentId: string, specialty: string, defaultMinutes: number, qualifications?: string) { return this.request('PUT', `/hospitals/${pathId(h)}/doctors/${pathId(d)}`, 201, c.doctor, { departmentId, specialty, defaultMinutes,...(qualifications ? {qualifications} : {}) }) }
   publishSession(h: string, doctorId: string, startsAt: string, endsAt: string, slotMinutes: number) { return this.request('POST', `/hospitals/${pathId(h)}/sessions`, 201, c.consultationSession, { doctorId, startsAt, endsAt, slotMinutes }) }
   retireSession(s: string) { return this.request('POST', `/sessions/${pathId(s)}/retire`, 204, () => undefined) }
   setSlotBlocked(s: string, n: number, blocked: boolean) { if (!Number.isInteger(n) || n < 1 || n > 288) throw new RangeError('Invalid slot'); return this.request('PUT', `/sessions/${pathId(s)}/slots/${n}/block`, 200, c.slotState, { blocked }) }

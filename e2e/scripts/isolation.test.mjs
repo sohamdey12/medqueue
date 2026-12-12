@@ -4,8 +4,9 @@ import { validOrigin, projectName, assertFresh, assertConfig, assertPreserved } 
 const project = projectName('0123456789abcdef01234567');
 const origin = 'http://127.0.0.1:49152';
 function config() { return { name: project, services: {
+  'verify-fixture':{image:'node:24.23.0-bookworm-slim',volumes:[{target:'/fixture.mjs',read_only:true}]},
   db: { volumes: [{ target: '/var/lib/postgresql', source: 'pgdata', type: 'volume' }] },
-  backend: { environment: { DB_URL: 'jdbc:postgresql://db:5432/medqueue', SPRING_PROFILES_ACTIVE: 'local-browser', MEDQUEUE_BROWSER_ORIGIN: origin } },
+  backend: { environment: { MEDQUEUE_VERIFY_FIXTURE:'true', DB_URL: 'jdbc:postgresql://db:5432/medqueue', SPRING_PROFILES_ACTIVE: 'local-browser', MEDQUEUE_BROWSER_ORIGIN: origin } },
   web: { ports: [{ target: 80, published: '49152', host_ip: '127.0.0.1', protocol: 'tcp' }] },
 }, volumes: { pgdata: { name: `${project}_pgdata` } }, networks: { default: { name: `${project}_default` } } }; }
 test('only explicit nonstandard IPv4 loopback HTTP origins pass', () => {

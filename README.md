@@ -6,12 +6,13 @@ MedQueue connects patients, receptionists, doctors and hospital administrators i
 
 ## Features
 
+- Patient home with hospital-name search, cross-hospital doctor search by name, specialty or department, and an About page. Public doctor profiles link participating hospitals, published consultation hours and available slots.
 - Public hospital and doctor directory; patient registration and secure session authentication.
 - Hospital-scoped role-based access, staff provisioning, audit records and account deactivation.
 - Doctor schedules, slot capacity, transactional booking, cancellation and atomic rescheduling.
 - Receptionist booking and check-in; patient check-in; unique session queue tokens.
 - Doctor consultation lifecycle and missed-appointment resolution; patient status refresh every five seconds while tracking is open.
-- PostgreSQL constraints, Flyway V1–V11, typed HTTP client, CSRF protection and identity-scoped private state.
+- PostgreSQL constraints, Flyway V1–V12, typed HTTP client, CSRF protection and identity-scoped private state.
 
 ## Architecture
 
@@ -42,6 +43,14 @@ docker compose up --build --wait
 
 Open http://127.0.0.1:8080. Bootstrap an administrator using the interactive process in [identity bootstrap](docs/identity-bootstrap.md). Use synthetic accounts only. Do not remove database volumes or reset an existing installation.
 
+## Patient verification and recovery
+
+Follow the [MedQueue OTP setup and delivery checks](docs/otp-delivery.md) to configure trial accounts, an authenticated sender, backend environment variables and a test of both channels.
+
+Registration collects name, email, phone in international format, home address, gender and date of birth. Patients choose SMS or email, enter their code and sign in separately. Patients who choose email can verify their recovery phone under **My account → Patient details**. A successful password reset invalidates earlier sessions. Existing patients can open **Patient details**, confirm their current password, add their contact details and verify their phone for recovery.
+
+Platform administrators can enter a hospital location at creation or update it later. Hospital administrators can enter qualifications when assigning a doctor or update an existing assignment in consultation scheduling.
+
 ## Demonstration
 
 1. Administrator creates a hospital and grants a hospital manager access.
@@ -53,7 +62,7 @@ Open http://127.0.0.1:8080. Bootstrap an administrator using the interactive pro
 
 ## Verification
 
-The final MVP candidate had 83 backend tests, 91 frontend tests, five isolation guards and 14 browser cases pass across the owner-reported verification runs. The browser rerun exited 0. The production-readiness increment adds a frontend navigation test, three reporter tests and narrow-screen browser assertions, and corrects stale CI/reporter counts; its own runtime verification is pending. Do not interpret these counts as a clinical safety certification or a production load benchmark.
+The latest local regression run passed 85 backend tests on PostgreSQL 18.7, 94 frontend tests, eight isolation and reporter checks, and 14 Chromium scenarios covering all six roles. The browser suite used the packaged JAR, built frontend, a loopback test gateway and synthetic OTP delivery. Separate checks passed for both Compose configurations and native Nginx 1.30.8 over HTTP and HTTPS. Container runtime verification and real email and SMS receipt remain pending. [Verification record](PROJECT_STATUS.md)
 
 Native frontend: `cd frontend`, `npm ci`, `npm test`, `npm run build`. Backend: from `backend`, run `./mvnw -Dtest='*Test,*IT' verify` (Windows: `mvnw.cmd`). Integration tests need Docker and disposable PostgreSQL. Browser tests are write-capable: use only the isolated runner described in [browser verification](docs/checkpoint4d-verification.md), never a normal or deployed database.
 

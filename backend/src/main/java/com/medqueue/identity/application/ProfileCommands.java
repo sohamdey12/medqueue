@@ -30,17 +30,40 @@ public class ProfileCommands {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public Profile registerPatient(String email, String displayName, String password) {
+    public Profile registerPatient(String email, String displayName, String password, ProfileAccounts.Details details) {
         email = ProfileInput.email(email);
         displayName = ProfileInput.displayName(displayName);
         ProfileInput.password(password);
         UUID id = UUID.randomUUID();
         // The unique email constraint arbitrates concurrent attempts without a check-then-insert race.
         if (!writes.insertPatient(id, email, displayName, passwords.encode(password))) throw new AccountUnavailable();
+        writes.saveDetails(id,details);
         audit.recordPatientRegistration(id);
         return new Profile(id, displayName);
     }
 
+    @Transactional
+    public void enrollContact(BrowserAccounts.CurrentAccount actor,String password,ProfileAccounts.Details details) {
+        if (!writes.lockActive(actor.id())) throw new AuthenticationRequired();
+        var login=reads.byEmail(actor.email()).orElseThrow(AuthenticationRequired::new);
+        if (!actor.kind().equals("PATIENT") || login.authorizationVersion()!=actor.authorizationVersion()
+                || !passwords.matches(password,login.passwordHash())) throw new AuthenticationRequired();
+        if (writes.details(actor.id()).isPresent()) throw new AccountUnavailable();
+        writes.saveDetails(actor.id(),details);
+    }
+    public ProfileAccounts.Details details(UUID patient) { return writes.details(patient).orElse(null); }
+    public ProfileAccounts.Recovery recovery(String phone) { return writes.recovery(phone); }
+    @Transactional
+    public void reset(ProfileAccounts.Recovery r,String phone,String password) {
+        ProfileInput.password(password);
+        if (r==null || !writes.resetPassword(r,phone,passwords.encode(password))) throw new IllegalArgumentException();
+        audit.recordProvisioning(r.patient(),"PATIENT",null,"RESET_PASSWORD","ACCOUNT",r.patient(),null,"PASSWORD_CHANGED",UUID.randomUUID());
+    }
+    @Transactional
+    public void verifyPhone(UUID patient,String phone) {
+        if (!writes.verifyPhone(patient,phone)) throw new IllegalArgumentException();
+        audit.recordProvisioning(patient,"PATIENT",null,"VERIFY_PHONE","ACCOUNT",patient,null,"VERIFIED",UUID.randomUUID());
+    }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public BrowserAccounts.CurrentAccount changeOwnDisplayName(BrowserAccounts.CurrentAccount actor, String displayName) {
         if (actor == null) throw new AuthenticationRequired();
