@@ -1,5 +1,14 @@
 # Project status
 
+## 12 December 2026 · Render Free candidate awaiting owner review
+
+Built the root Render image against c1bb46b with `docker build -f Dockerfile -t medqueue-render-review:verified .`. Frontend `npm test` passed 94 cases and `npm run build` passed. The Node isolation and safe-reporter suites passed all eight cases. The full 201-case count below remains the historical baseline. The Docker build ran the Maven package lifecycle. The 85-case integration run and 14 Chromium scenarios were not repeated in this candidate check.
+
+`python infrastructure/render-verify.py` passed on a fresh TLS-enabled PostgreSQL 18.7 container and a 512 MiB application container. Verified all 12 successful migrations, DB-backed readiness, anonymous 401, secure HttpOnly session cookie, CSRF and foreign-origin rejection, deep-link fallback, missing asset and management 404s, HSTS, CSP and the 4 KiB body limit. Docker reported 184.2 MiB after the smoke requests. Peak load, managed edge behavior, live Neon and the operator bootstrap on Neon remain unmeasured. Earlier local attempts identified a Windows stdin issue, internal network publication behavior and Spring's guard against trusting forwarded headers. Each fixture used new resources.
+
+Interview trade-off: spending a TLS handshake on the loopback hop lets Spring validate secure transport independently while Render operates the public certificate. The public OTP provider remains disabled for the portfolio service. Next milestone is owner review of the [deployment candidate](docs/render-free.md) before release or database writes. Suggested commit: `build: package MedQueue for Render Free with verified Neon TLS`.
+
+
 ## 12 December 2026 · Patient onboarding, recovery and directory metadata
 
 V12 preserves earlier account and hospital data and adds patient contact details, hospital location and doctor qualifications. Administrators can maintain metadata for existing directory entries. Registration requires an approved email or SMS challenge. Email-verified patients can separately verify a recovery phone. Older patients can enroll contact details with their current password. A password reset invalidates previous sessions and consumes its recovery grant.

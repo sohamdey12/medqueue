@@ -1,0 +1,17 @@
+**
+!backend/mvnw
+!backend/pom.xml
+!backend/.mvn/wrapper/maven-wrapper.properties
+!backend/src/**/*.java
+!backend/src/main/resources/application*.properties
+!backend/src/main/resources/db/migration/*.sql
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src/**/*.ts
+!frontend/src/**/*.tsx
+!frontend/src/**/*.css
+!infrastructure/render/start.sh
+!infrastructure/render/nginx.conf

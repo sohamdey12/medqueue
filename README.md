@@ -71,3 +71,5 @@ Native frontend: `cd frontend`, `npm ci`, `npm test`, `npm run build`. Backend: 
 See [TLS deployment and release checklist](docs/production-release.md). The separate production Compose file is a candidate configuration, not a deployed service. No public demo URL, measured production performance, independent security audit or regulatory compliance is claimed. No real patient data should be used. Single-instance sessions, five-second polling, manual receptionist identifiers and approximate waits are deliberate MVP limitations.
 
 [Architecture decisions](docs/decisions.md) · [Security design](docs/security.md) · [Historical roadmap](PROJECT_ROADMAP.md) · [Historical status](PROJECT_STATUS.md) · [Portfolio walkthrough](docs/portfolio.md)
+
+[Render Free and Neon Free deployment candidate](docs/render-free.md)
