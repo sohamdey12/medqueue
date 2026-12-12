@@ -103,11 +103,11 @@ try {
   }
   const readiness = await fetch(`${origin}/status`, { redirect: 'error', signal: AbortSignal.timeout(15000) });
   if (!readiness.ok || (await readiness.json()).status !== 'UP') throw new Error('Packaged application is not ready.');
-  if (sql("SELECT string_agg(version,',' ORDER BY installed_rank) FROM medqueue.flyway_schema_history WHERE success AND version IS NOT NULL;") !== '1,2,3,4,5,6,7,8,9')
+  if (sql("SELECT string_agg(version,',' ORDER BY installed_rank) FROM medqueue.flyway_schema_history WHERE success AND version IS NOT NULL;") !== '1,2,3,4,5,6,7,8,9,10')
     throw new Error('Unexpected Flyway migration history.');
   if (sql('SELECT (SELECT count(*) FROM medqueue.account), (SELECT count(*) FROM medqueue.hospital), (SELECT count(*) FROM medqueue.audit_event);') !== '0|0|0')
     throw new Error('Isolated database is not empty before bootstrap.');
-  console.log('PASS: exact local topology, new empty database, V1-V9 and readiness.');
+  console.log('PASS: exact local topology, new empty database, V1-V10 and readiness.');
   const bootstrap = ['run', '--no-deps', '-e', 'MEDQUEUE_BOOTSTRAP_EMAIL=admin@medqueue.example', '-e', 'SPRING_PROFILES_ACTIVE=bootstrap-admin', 'backend'];
   if (ci) call('python3', [join(e2e, 'scripts', 'bootstrap-ci.py'), 'docker', ...args, ...bootstrap], {
     childEnv: { ...env, MQ_E2E_ADMIN_PASSWORD: password }, timeout: 240_000, label: 'CI bootstrap',

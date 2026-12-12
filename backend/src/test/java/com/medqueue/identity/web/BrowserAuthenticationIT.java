@@ -1260,4 +1260,49 @@ class BrowserAuthenticationIT {
         assertEquals(2,owner.queryForObject("SELECT count(*) FROM medqueue.inbox_item WHERE appointment_id=?",Integer.class,UUID.fromString(appointment)));
         assertEquals(201,book(losing,sid,1,UUID.randomUUID()).statusCode());
     }
+    @Test void queueLifecycleAndCrossPatientIsolation() throws Exception {
+        UUID h=directoryHospital(true);Fixture local=directoryAccount("STAFF",true), doctor=directoryAccount("STAFF",true), otherDoctor=directoryAccount("STAFF",true), one=directoryAccount("PATIENT",true), two=directoryAccount("PATIENT",true);
+        directoryGrant(h,local,"HOSPITAL_ADMIN",true);directoryGrant(h,doctor,"DOCTOR",true);directoryGrant(h,otherDoctor,"DOCTOR",true);
+        Session admin=csrf(authenticated(local)), clinician=csrf(authenticated(doctor)), outsider=csrf(authenticated(otherDoctor)), a=csrf(authenticated(one)), b=csrf(authenticated(two));
+        UUID dep=scheduleDepartment(admin,h,"Medicine");scheduleAssignment(admin,h,doctor.id(),dep);
+        var published=provision(admin,"POST","/hospitals/"+h+"/sessions",scheduleBody(doctor.id(),scheduleDay(),"09:00","10:00"));assertEquals(201,published.statusCode());
+        UUID sid=UUID.fromString(body(published).path("id").asText());var booked=book(a,sid,1,UUID.randomUUID());assertEquals(201,booked.statusCode());String id=body(booked).path("id").asText();
+        problem(provision(a,"POST","/appointments/"+id+"/check-in",null),409,"INVALID_STATE");
+        problem(request("GET","/appointments/"+id+"/queue",b.cookie(),null,null,null,null,false),404,"NOT_FOUND");
+        problem(request("GET","/sessions/"+sid+"/queue",outsider.cookie(),null,null,null,null,false),404,"NOT_FOUND");
+        // Synthetic owner-only fixture moves the session into the current window; runtime cannot modify these columns.
+        Instant saved=TIME.get();try {
+            TIME.set(Instant.now());a=csrf(authenticated(one));clinician=csrf(authenticated(doctor));owner.update("UPDATE medqueue.consultation_session SET starts_at=now()-interval '1 minute',ends_at=now()+interval '59 minutes' WHERE id=?",sid);
+            var checked=provision(a,"POST","/appointments/"+id+"/check-in",null);assertEquals(200,checked.statusCode());assertEquals(1,body(checked).path("token").asInt());
+            assertEquals(body(checked),body(provision(a,"POST","/appointments/"+id+"/check-in",null)));
+            problem(provision(a,"POST","/appointments/"+id+"/cancel",null),409,"INVALID_STATE");
+            String path="/sessions/"+sid+"/queue/"+id;
+            problem(provision(clinician,"POST",path,"{\"action\":\"complete\"}"),409,"INVALID_STATE");
+            for(String action:java.util.List.of("call","start","complete")) assertEquals(200,provision(clinician,"POST",path,json.writeValueAsString(Map.of("action",action))).statusCode());
+            assertEquals("COMPLETED",body(request("GET","/appointments/"+id,a.cookie(),null,null,null,null,false)).path("status").asText());
+            assertEquals(4,owner.queryForObject("SELECT count(*) FROM medqueue.queue_event WHERE appointment_id=?",Integer.class,UUID.fromString(id)));
+        } finally {TIME.set(saved);}
+    }
+    private HttpResponse<String> keyed(Session actor,String path,Map<String,Object> payload,UUID key) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create(base+API+path)).timeout(Duration.ofSeconds(20)).header("Cookie",actor.cookie()).header("Origin",ORIGIN).header(actor.header(),actor.token()).header("Idempotency-Key",key.toString()).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build(),HttpResponse.BodyHandlers.ofString());
+    }
+    @Test void receptionistBookingAndAtomicReplacement() throws Exception {
+        UUID h=directoryHospital(true),other=directoryHospital(true);Fixture local=directoryAccount("STAFF",true),doctor=directoryAccount("STAFF",true),desk=directoryAccount("STAFF",true),one=directoryAccount("PATIENT",true),two=directoryAccount("PATIENT",true);
+        directoryGrant(h,local,"HOSPITAL_ADMIN",true);directoryGrant(h,doctor,"DOCTOR",true);directoryGrant(h,desk,"RECEPTIONIST",true);
+        Session admin=csrf(authenticated(local)),r=csrf(authenticated(desk)),a=csrf(authenticated(one)),b=csrf(authenticated(two));
+        UUID dep=scheduleDepartment(admin,h,"Medicine");scheduleAssignment(admin,h,doctor.id(),dep);
+        var published=provision(admin,"POST","/hospitals/"+h+"/sessions",scheduleBody(doctor.id(),scheduleDay(),"09:00","10:00"));assertEquals(201,published.statusCode());
+        UUID sid=UUID.fromString(body(published).path("id").asText());
+        Map<String,Object> payload=Map.of("patientId",one.id().toString(),"sessionId",sid.toString(),"slotNo",1);UUID key=UUID.randomUUID();
+        problem(keyed(r,"/hospitals/"+other+"/appointments",payload,key),404,"NOT_FOUND");
+        var booked=keyed(r,"/hospitals/"+h+"/appointments",payload,key);assertEquals(201,booked.statusCode());assertEquals(body(booked),body(keyed(r,"/hospitals/"+h+"/appointments",payload,key)));
+        String id=body(booked).path("id").asText();assertEquals(201,book(b,sid,2,UUID.randomUUID()).statusCode());
+        String path="/appointments/"+id+"/reschedule";UUID replacementKey=UUID.randomUUID();
+        problem(keyed(a,path,Map.of("sessionId",sid.toString(),"slotNo",2),replacementKey),409,"SLOT_TAKEN");
+        assertEquals("CONFIRMED",body(request("GET","/appointments/"+id,a.cookie(),null,null,null,null,false)).path("status").asText());
+        Map<String,Object> replacement=Map.of("sessionId",sid.toString(),"slotNo",3);
+        problem(keyed(b,path,replacement,replacementKey),404,"NOT_FOUND");
+        var moved=keyed(a,path,replacement,replacementKey);assertEquals(201,moved.statusCode());assertEquals(id,body(moved).path("previousId").asText());assertEquals(body(moved),body(keyed(a,path,replacement,replacementKey)));
+        assertEquals("CANCELLED",body(request("GET","/appointments/"+id,a.cookie(),null,null,null,null,false)).path("status").asText());
+    }
 }

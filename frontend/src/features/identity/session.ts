@@ -130,6 +130,13 @@ export class BrowserIdentity {
     if (self.kind !== 'STAFF' || !self.memberships.some(m => m.hospitalId === hospital && (m.role === 'HOSPITAL_ADMIN' || (m.role === 'DOCTOR' && self.id === doctor)))) return
     return this.change('member', command, success, false, self.id, 'The change may have completed. Verify the session or slot before submitting again.')
   }
+  receptionistCommand(hospital:string,command:()=>Promise<string>) {
+    if(this.view.state!=='member')return
+    const self=this.view.self
+    if(self.kind!=='STAFF'||!self.memberships.some(m=>m.hospitalId===hospital&&m.role==='RECEPTIONIST'))return
+    let receipt=''
+    return this.change('member',async()=>{receipt=await command()},()=>receipt,false,self.id,'The change may have completed. Verify the appointment before submitting again.')
+  }
   patientCommand(command: () => Promise<string>) {
     if (this.view.state !== 'member' || this.view.self.kind !== 'PATIENT') return
     const self = this.view.self

@@ -37,7 +37,7 @@ public class ScheduleRepository {
     public DirectoryPage<Slot> slots(UUID h,UUID d,OffsetDateTime from,OffsetDateTime to,DirectoryPage.Request p) {
         String start="s.starts_at+(sl.slot_no-1)*s.slot_minutes*interval '1 minute'";
         return page("SELECT s.id AS session_id,sl.slot_no,"+start+" AS starts_at,"+start+"+s.slot_minutes*interval '1 minute' AS ends_at,h.zone_id",
-            "FROM consultation_session s JOIN slot sl ON sl.session_id=s.id JOIN hospital_directory h ON h.id=s.hospital_id JOIN public_doctor d ON d.hospital_id=s.hospital_id AND d.doctor_id=s.doctor_id WHERE s.hospital_id=? AND s.doctor_id=? AND s.queue_state='OPEN' AND NOT sl.blocked AND NOT EXISTS (SELECT FROM appointment a WHERE a.session_id=sl.session_id AND a.slot_no=sl.slot_no AND a.status='CONFIRMED') AND "+start+">now() AND "+start+"<=now()+interval '30 days' AND "+start+">=? AND "+start+"<?",
+            "FROM consultation_session s JOIN slot sl ON sl.session_id=s.id JOIN hospital_directory h ON h.id=s.hospital_id JOIN public_doctor d ON d.hospital_id=s.hospital_id AND d.doctor_id=s.doctor_id WHERE s.hospital_id=? AND s.doctor_id=? AND s.queue_state='OPEN' AND NOT sl.blocked AND NOT EXISTS (SELECT FROM appointment a WHERE a.session_id=sl.session_id AND a.slot_no=sl.slot_no AND a.status<>'CANCELLED') AND "+start+">now() AND "+start+"<=now()+interval '30 days' AND "+start+">=? AND "+start+"<?",
             "s.starts_at,sl.slot_no,s.id",SLOT,p,h,d,from,to);
     }
     public DirectoryPage<Session> sessions(UUID h,UUID doctor,OffsetDateTime from,OffsetDateTime to,DirectoryPage.Request p) {

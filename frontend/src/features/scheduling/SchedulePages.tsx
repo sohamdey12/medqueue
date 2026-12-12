@@ -3,7 +3,7 @@ import { Link, Navigate, useOutletContext, useParams, useSearchParams } from 're
 import { useQuery } from '@tanstack/react-query'
 import { useServices } from '../../app/providers'
 import { Button, Feedback, Panel } from '../../shared/ui/Primitives'
-import { uuidPattern, type ConsultationSession, type AvailableSlot, type Appointment } from '../../shared/api/contracts'
+import { uuidPattern, type ConsultationSession, type AvailableSlot, type Appointment, type QueueEntry } from '../../shared/api/contracts'
 import type { AccountContext } from '../identity/IdentityPages'
 import { ApiProblem } from '../../shared/api/client'
 
@@ -70,9 +70,9 @@ export function SchedulingWorkspace() {
   if(!uuidPattern.test(h)||self.kind!=='STAFF'||!self.memberships.some(m=>m.hospitalId===h)) return <><h1>Access unavailable</h1><Link to="/profile">Return to profile</Link></>
   const admin=self.memberships.some(m=>m.hospitalId===h&&m.role==='HOSPITAL_ADMIN')
   const doctor=self.memberships.some(m=>m.hospitalId===h&&m.role==='DOCTOR')
-  return <StaffSchedule key={h} hospital={h} actor={self.id} admin={admin} doctor={doctor}/>
+  return <StaffSchedule key={h} hospital={h} actor={self.id} admin={admin} doctor={doctor} receptionist={self.memberships.some(m=>m.hospitalId===h&&m.role==='RECEPTIONIST')}/>
 }
-function StaffSchedule({hospital:h,actor,admin,doctor}:{hospital:string;actor:string;admin:boolean;doctor:boolean}) {
+function StaffSchedule({hospital:h,actor,admin,doctor,receptionist}:{hospital:string;actor:string;admin:boolean;doctor:boolean;receptionist:boolean}) {
   const {api,identity}=useServices(); const [date,setDate]=useState(today), [page,setPage]=useState(0)
   const sessions=useQuery({queryKey:['staff-sessions',h,date,page],enabled:datePattern.test(date),queryFn:({signal})=>api.sessions(h,date,page,{signal})})
   function submit(event:FormEvent<HTMLFormElement>,run:(data:FormData)=>void) { event.preventDefault(); run(new FormData(event.currentTarget)) }
@@ -84,10 +84,12 @@ function StaffSchedule({hospital:h,actor,admin,doctor}:{hospital:string;actor:st
       <h3>Publish consultation session</h3>{admin&&<label>Assigned doctor ID<input name="doctor" required pattern={idPattern}/></label>}
       <p>Enter date and time with an explicit offset, e.g. 2027-01-15T09:00:00+05:30. Both times must fall on the same hospital-local date.</p>
       <label>Session start (ISO 8601)<input name="start" placeholder="YYYY-MM-DDTHH:mm:ss+05:30" required maxLength={35}/></label><label>Session end (ISO 8601)<input name="end" placeholder="YYYY-MM-DDTHH:mm:ss+05:30" required maxLength={35}/></label><label>Minutes per slot<input type="number" name="minutes" min={5} max={120} step={1} defaultValue={15} required/></label><label><input type="checkbox" required/>Confirm doctor, times and slot length.</label><Button>Publish session</Button></form>}
+    {receptionist&&<DeskControls hospital={h}/>}
     <h2>Daily sessions</h2><label>Hospital-local date <input type="date" value={date} onChange={e=>{setDate(e.target.value);setPage(0)}}/></label>
     {datePattern.test(date)&&<Result pending={sessions.isPending} error={sessions.error} retry={()=>void sessions.refetch()}>
       {!sessions.data?.items.length&&<p>No sessions on this date.</p>}
-      <ul className="mq-roster-list">{sessions.data?.items.map(s=><li key={s.id}><strong>{localTime(s.startsAt,s.zoneId)} — {localTime(s.endsAt,s.zoneId)}</strong><p>{s.queueState} · {s.slotMinutes} min per slot</p><small>Doctor ID: {s.doctorId}</small>
+      <ul className="mq-roster-list">{sessions.data?.items.map(s=><li key={s.id}><strong>{localTime(s.startsAt,s.zoneId)} — {localTime(s.endsAt,s.zoneId)}</strong><p>{s.queueState} · {s.slotMinutes} min per slot</p><small>Doctor ID: {s.doctorId}</small>{receptionist&&<p>Session ID: {s.id}</p>}
+        {doctor&&s.doctorId===actor&&s.queueState==='OPEN'&&<DoctorQueue hospital={h} session={s}/>}
         {s.queueState==='OPEN'&&Date.parse(s.startsAt)>Date.now()&&(admin||doctor&&s.doctorId===actor)&&<SessionControls hospital={h} session={s}/>}</li>)}</ul>
       <Pages page={page} total={sessions.data?.total??0} change={setPage}/>
     </Result>}
@@ -155,6 +157,48 @@ function AppointmentList() {
 function AppointmentCard({appointment:a}:{appointment:Appointment}) {
   const {api,identity}=useServices();const [confirm,setConfirm]=useState(false)
   return <li><strong>{localTime(a.startsAt,a.zoneId)}</strong><p>{a.status} · {a.zoneId}</p><small>Confirmation reference: {a.id}</small><p><Link to={`/hospitals/${a.hospitalId}/doctors/${a.doctorId}`}>Doctor availability</Link></p>
+    {a.status!=='CANCELLED'&&<PatientQueue appointment={a}/>}
+    {a.status==='CONFIRMED'&&Date.parse(a.startsAt)>Date.now()&&<Reschedule appointment={a}/>}
     {a.status==='CONFIRMED'&&Date.parse(a.startsAt)>Date.now()&&(confirm?<div role="group" aria-label="Confirm appointment cancellation"><p>Cancel this appointment? Its time may be offered to another patient.</p><Button variant="danger" onClick={()=>void identity.patientCommand(async()=>{await api.cancelAppointment(a.id);return 'Appointment cancelled.'})}>Confirm cancellation</Button>{' '}<Button variant="secondary" onClick={()=>setConfirm(false)}>Keep appointment</Button></div>:<Button variant="secondary" onClick={()=>setConfirm(true)}>Cancel appointment</Button>)}
   </li>
+}
+
+function QueueSummary({entry:q}:{entry:QueueEntry}) {
+  return <div role="status"><strong>Token {q.token} · {q.state}</strong>{q.state==='WAITING'&&<p>{q.ahead} ahead · approximately {q.estimatedMinutes} minutes (estimate, not a guarantee)</p>}</div>
+}
+function PatientQueue({appointment:a}:{appointment:Appointment}) {
+  const {api,identity}=useServices();const [open,setOpen]=useState(false)
+  const queue=useQuery({queryKey:['own-queue',a.id],queryFn:({signal})=>api.ownQueue(a.id,{signal}),enabled:open,refetchInterval:open?5000:false,refetchIntervalInBackground:false,retry:false})
+  return <><Button variant="secondary" onClick={()=>setOpen(v=>!v)}>{open?'Hide queue status':'Track queue'}</Button>{open&&<Result pending={queue.isPending} error={queue.error} retry={()=>void queue.refetch()}>
+    {queue.data?.entries.map(q=><QueueSummary key={q.appointmentId} entry={q}/>)}
+    {!queue.data?.entries.length&&<><p>Not checked in. Check-in opens 30 minutes before your appointment and closes at session end.</p>{a.status==='CONFIRMED'&&<Button onClick={()=>void identity.patientCommand(async()=>{const q=await api.checkIn(a.id);return 'Checked in. Queue token '+q.token})}>Check in</Button>}</>}
+  </Result>}</>
+}
+function DoctorQueue({hospital:h,session:s}:{hospital:string;session:ConsultationSession}) {
+  const {api,identity}=useServices();const [open,setOpen]=useState(false)
+  const queue=useQuery({queryKey:['doctor-queue',s.id],queryFn:({signal})=>api.staffQueue(s.id,{signal}),enabled:open,refetchInterval:open?5000:false,refetchIntervalInBackground:false,retry:false})
+  const [confirmation,setConfirmation]=useState<{id:string;action:'call'|'start'|'complete'|'no-show'}|null>(null)
+  return <><Button variant="secondary" onClick={()=>{setOpen(v=>!v);setConfirmation(null)}}>{open?'Hide consultation queue':'Manage consultation queue'}</Button>{open&&<Result pending={queue.isPending} error={queue.error} retry={()=>void queue.refetch()}>
+    <h3>Consultation queue</h3>{!queue.data?.entries.length&&<p>No checked-in patients.</p>}
+    <ul>{queue.data?.entries.map(q=><li key={q.appointmentId}><QueueSummary entry={q}/><small>Appointment reference: {q.appointmentId}</small><div>
+      {q.state==='WAITING'&&q.ahead===0&&<Button onClick={()=>setConfirmation({id:q.appointmentId,action:'call'})}>Call next</Button>}
+      {q.state==='CALLED'&&<><Button onClick={()=>setConfirmation({id:q.appointmentId,action:'start'})}>Start consultation</Button>{' '}<Button variant="secondary" onClick={()=>setConfirmation({id:q.appointmentId,action:'no-show'})}>Mark no-show</Button></>}
+      {q.state==='CONSULTING'&&<Button onClick={()=>setConfirmation({id:q.appointmentId,action:'complete'})}>Complete consultation</Button>}
+      {confirmation?.id===q.appointmentId&&<div role="group" aria-label="Confirm queue action"><p>Confirm {confirmation.action} for token {q.token}?</p><Button onClick={()=>void identity.schedule(h,s.doctorId,()=>api.queueAdvance(s.id,q.appointmentId,confirmation.action),'Queue updated.')}>Confirm queue action</Button>{' '}<Button variant="secondary" onClick={()=>setConfirmation(null)}>Cancel</Button></div>}
+    </div></li>)}</ul>
+  </Result>}</>
+}
+function DeskControls({hospital:h}:{hospital:string}) {
+  const {api,identity}=useServices()
+  return <><form className="account-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void identity.receptionistCommand(h,async()=>{const a=await api.deskBook(h,value(f,'patient'),value(f,'session'),Number(value(f,'slot')),crypto.randomUUID());return 'Appointment confirmed. Reference: '+a.id})}}>
+    <h3>Receptionist booking</h3><p>Use the existing patient account reference and a published session reference from the daily sessions below.</p><label>Patient account ID<input name="patient" pattern={idPattern} required/></label><label>Consultation session ID<input name="session" pattern={idPattern} required/></label><label>Slot number<input name="slot" type="number" min={1} max={288} required/></label><label><input type="checkbox" required/>Confirm patient and appointment details.</label><Button>Book for patient</Button></form>
+    <form className="account-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void identity.receptionistCommand(h,async()=>{const q=await api.checkIn(value(f,'appointment'));return 'Checked in. Queue token '+q.token})}}><h3>Reception check-in</h3><label>Appointment reference<input name="appointment" pattern={idPattern} required/></label><label><input type="checkbox" required/>Confirm patient identity and arrival.</label><Button>Check in patient</Button></form></>
+}
+function Reschedule({appointment:a}:{appointment:Appointment}) {
+  const {api,identity}=useServices();const [open,setOpen]=useState(false),[date,setDate]=useState(today),[page,setPage]=useState(0),[selected,setSelected]=useState<AvailableSlot|null>(null)
+  const slots=useQuery({queryKey:['replacement-slots',a.id,date,page],enabled:open&&datePattern.test(date),queryFn:({signal})=>api.slots(a.hospitalId,a.doctorId,date,date,page,{signal})})
+  return <><Button variant="secondary" onClick={()=>{setOpen(v=>!v);setSelected(null)}}>{open?'Close rescheduling':'Reschedule appointment'}</Button>{open&&<div><p>Choose a replacement time with the same doctor. Your old booking is retained if the replacement fails.</p><label>Replacement date<input type="date" value={date} onChange={e=>{setDate(e.target.value);setSelected(null);setPage(0)}}/></label>{datePattern.test(date)&&<Result pending={slots.isPending} error={slots.error} retry={()=>void slots.refetch()}>
+    {!slots.data?.items.length&&<p>No available replacement times.</p>}{slots.data?.items.map(s=><p key={`${s.sessionId}:${s.slotNo}`}><Button variant="secondary" onClick={()=>setSelected(s)}>{localTime(s.startsAt,s.zoneId)}</Button></p>)}<Pages page={page} total={slots.data?.total??0} change={n=>{setPage(n);setSelected(null)}}/>
+    {selected&&<div role="group" aria-label="Confirm rescheduling"><p>Replace appointment with {localTime(selected.startsAt,selected.zoneId)}?</p><Button onClick={()=>void identity.patientCommand(async()=>{const r=await api.rescheduleAppointment(a.id,selected.sessionId,selected.slotNo,crypto.randomUUID());return 'Appointment rescheduled. Reference: '+r.id})}>Confirm rescheduling</Button></div>}
+  </Result>}</div>}</>
 }

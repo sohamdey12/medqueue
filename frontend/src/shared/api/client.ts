@@ -81,6 +81,12 @@ export class ApiClient {
   bookAppointment(sessionId: string, slotNo: number, key: string) { pathId(sessionId); if (!Number.isInteger(slotNo) || slotNo < 1 || slotNo > 288) throw new RangeError('Invalid slot'); return this.request('POST', '/appointments', 201, c.appointment, { sessionId, slotNo }, {}, false, key) }
   myAppointments(view: 'upcoming' | 'history', page = 0, options?: Options) { return this.request('GET', '/appointments/me' + paging(page, 20) + '&view=' + view, 200, c.page(c.appointment), undefined, options) }
   appointment(id: string, options?: Options) { return this.request('GET', `/appointments/${pathId(id)}`, 200, c.appointment, undefined, options) }
+  rescheduleAppointment(id:string,sessionId:string,slotNo:number,key:string) { pathId(sessionId); if(!Number.isInteger(slotNo)||slotNo<1||slotNo>288) throw new RangeError('Invalid slot'); return this.request('POST',`/appointments/${pathId(id)}/reschedule`,201,c.appointment,{sessionId,slotNo},{},false,key) }
+  deskBook(h:string,patientId:string,sessionId:string,slotNo:number,key:string) {pathId(patientId);pathId(sessionId);if(!Number.isInteger(slotNo)||slotNo<1||slotNo>288) throw new RangeError('Invalid slot');return this.request('POST',`/hospitals/${pathId(h)}/appointments`,201,c.appointment,{patientId,sessionId,slotNo},{},false,key)}
+  ownQueue(id:string,options?:Options) {return this.request('GET',`/appointments/${pathId(id)}/queue`,200,c.queueView,undefined,options)}
+  staffQueue(s:string,options?:Options) {return this.request('GET',`/sessions/${pathId(s)}/queue`,200,c.queueView,undefined,options)}
+  checkIn(id:string) {return this.request('POST',`/appointments/${pathId(id)}/check-in`,200,c.queueEntry)}
+  queueAdvance(s:string,id:string,action:'call'|'start'|'complete'|'no-show') {return this.request('POST',`/sessions/${pathId(s)}/queue/${pathId(id)}`,200,c.queueEntry,{action})}
   cancelAppointment(id: string) { return this.request('POST', `/appointments/${pathId(id)}/cancel`, 200, c.appointment) }
 
 }

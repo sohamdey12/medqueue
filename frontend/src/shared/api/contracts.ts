@@ -62,8 +62,18 @@ export const consultationSession: Decoder<ConsultationSession> = v => { const o 
 export const availableSlot: Decoder<AvailableSlot> = v => { const o = record(v); return { sessionId: uuid(o.sessionId), slotNo: slotNumber(o.slotNo), ...timeRange(o) } }
 export const slotState: Decoder<SlotState> = v => { const o = record(v); return { sessionId: uuid(o.sessionId), slotNo: slotNumber(o.slotNo), blocked: bool(o.blocked) } }
 
-export type Appointment = { id: string; sessionId: string; slotNo: number; hospitalId: string; doctorId: string; startsAt: string; zoneId: string; status: 'CONFIRMED' | 'CANCELLED'; previousId?: string; createdAt: string }
+export type Appointment = { id: string; sessionId: string; slotNo: number; hospitalId: string; doctorId: string; startsAt: string; zoneId: string; status: 'CONFIRMED' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW'; previousId?: string; createdAt: string }
 export const appointment: Decoder<Appointment> = v => {
-  const o = record(v); if (o.status !== 'CONFIRMED' && o.status !== 'CANCELLED') return fail()
+  const o = record(v); if (o.status !== 'CONFIRMED' && o.status !== 'CANCELLED' && o.status !== 'COMPLETED' && o.status !== 'NO_SHOW') return fail()
   return { id: uuid(o.id), sessionId: uuid(o.sessionId), slotNo: slotNumber(o.slotNo), hospitalId: uuid(o.hospitalId), doctorId: uuid(o.doctorId), startsAt: instant(o.startsAt), zoneId: text(o.zoneId), status: o.status, previousId: o.previousId == null ? undefined : uuid(o.previousId), createdAt: instant(o.createdAt) }
 }
+
+export type QueueEntry = { appointmentId: string; token: number; state: 'WAITING'|'CALLED'|'CONSULTING'|'COMPLETED'|'NO_SHOW'; ahead: number; estimatedMinutes: number }
+export const queueEntry: Decoder<QueueEntry> = v => {
+  const o=record(v), state=o.state
+  if(state!=='WAITING'&&state!=='CALLED'&&state!=='CONSULTING'&&state!=='COMPLETED'&&state!=='NO_SHOW') return fail()
+  const token=integer(o.token), ahead=integer(o.ahead), estimatedMinutes=integer(o.estimatedMinutes)
+  if(token<1||token>288||ahead>287||estimatedMinutes>34440) return fail()
+  return {appointmentId:uuid(o.appointmentId),token,state,ahead,estimatedMinutes}
+}
+export const queueView: Decoder<{sessionId:string;entries:QueueEntry[]}> = v => {const o=record(v);return {sessionId:uuid(o.sessionId),entries:array(o.entries,queueEntry)}}

@@ -28,7 +28,8 @@ class SchedulingController {
     private final ScheduleService service;
     private final BrowserProblems problems;
     private final BookingService bookings;
-    SchedulingController(ScheduleService service,BookingService bookings,BrowserProblems problems) { this.service=service; this.bookings=bookings; this.problems=problems; }
+    private final com.medqueue.queue.application.QueueService queue;
+    SchedulingController(ScheduleService service,BookingService bookings,BrowserProblems problems,com.medqueue.queue.application.QueueService queue) { this.service=service; this.bookings=bookings; this.problems=problems; this.queue=queue; }
     @GetMapping("/hospitals/{h}/departments")
     Object departments(@PathVariable("h") String h,HttpServletRequest req,HttpServletResponse res) throws IOException {
         return handle(req,res,()->{ query(req,Set.of("page","size")); return service.departments(id(h),page(req)); });
@@ -88,6 +89,31 @@ class SchedulingController {
     @PostMapping("/appointments/{a}/cancel")
     Object cancel(@PathVariable("a") String a,HttpServletRequest req,HttpServletResponse res) throws IOException {
         return handle(req,res,()->{ query(req,Set.of()); if (req.getInputStream().read()!=-1) throw new IllegalArgumentException(); return bookings.cancel(actor(req),id(a)); });
+    }
+    private static UUID commandKey(HttpServletRequest req) {var keys=Collections.list(req.getHeaders("Idempotency-Key"));if(keys.size()!=1)throw new IllegalArgumentException();return id(keys.getFirst());}
+    @PostMapping("/appointments/{a}/reschedule")
+    Object reschedule(@PathVariable("a") String a,HttpServletRequest req,HttpServletResponse res) throws IOException {
+        return handle(req,res,()->{var b=body(req,Set.of("sessionId","slotNo"));var r=bookings.reschedule(actor(req),commandKey(req),id(a),id(string(b,"sessionId")),integer(b,"slotNo"));res.setStatus(201);return r;});
+    }
+    @PostMapping("/hospitals/{h}/appointments")
+    Object deskBook(@PathVariable("h") String h,HttpServletRequest req,HttpServletResponse res) throws IOException {
+        return handle(req,res,()->{var b=body(req,Set.of("patientId","sessionId","slotNo"));var r=bookings.deskBook(actor(req),id(h),commandKey(req),id(string(b,"patientId")),id(string(b,"sessionId")),integer(b,"slotNo"));res.setStatus(201);return r;});
+    }
+    @GetMapping("/appointments/{a}/queue")
+    Object ownQueue(@PathVariable("a") String a,HttpServletRequest req,HttpServletResponse res) throws IOException {
+        return handle(req,res,()->{query(req,Set.of());return queue.mine(actor(req),id(a));});
+    }
+    @PostMapping("/appointments/{a}/check-in")
+    Object checkIn(@PathVariable("a") String a,HttpServletRequest req,HttpServletResponse res) throws IOException {
+        return handle(req,res,()->{query(req,Set.of());if(req.getInputStream().read()!=-1) throw new IllegalArgumentException();return queue.checkIn(actor(req),id(a));});
+    }
+    @GetMapping("/sessions/{s}/queue")
+    Object queueList(@PathVariable("s") String s,HttpServletRequest req,HttpServletResponse res) throws IOException {
+        return handle(req,res,()->{query(req,Set.of());return queue.list(actor(req),id(s));});
+    }
+    @PostMapping("/sessions/{s}/queue/{a}")
+    Object queueAdvance(@PathVariable("s") String s,@PathVariable("a") String a,HttpServletRequest req,HttpServletResponse res) throws IOException {
+        return handle(req,res,()->{var b=body(req,Set.of("action"));return queue.advance(actor(req),id(s),id(a),string(b,"action"));});
     }
     private static UUID id(String raw) { return ProvisioningInput.uuid(raw); }
     private static UUID optionalId(HttpServletRequest req,String key) { var raw=req.getParameter(key); return raw==null?null:id(raw); }
