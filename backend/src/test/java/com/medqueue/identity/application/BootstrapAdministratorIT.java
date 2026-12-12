@@ -103,10 +103,14 @@ class BootstrapAdministratorIT {
         });
         assertEquals(0, owner.queryForObject("SELECT count(*) FROM medqueue.account WHERE authorization_version<>0", Integer.class));
         tables.forEach((table, order) -> before.put(table, owner.queryForList("SELECT * FROM medqueue." + table + " ORDER BY " + order)));
-        Flyway.configure().dataSource(migrator).defaultSchema("medqueue").load().migrate();
+        Flyway.configure().dataSource(migrator).defaultSchema("medqueue").target("7").load().migrate();
         assertEquals(1, owner.queryForObject("SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='7' AND success", Integer.class));
         tables.forEach((table, order) -> assertTrue(before.get(table).equals(owner.queryForList("SELECT * FROM medqueue." + table + " ORDER BY " + order)),
                 "V7 must preserve existing " + table + " values."));
+        Flyway.configure().dataSource(migrator).defaultSchema("medqueue").load().migrate();
+        assertEquals(2, owner.queryForObject("SELECT count(*) FROM medqueue.flyway_schema_history WHERE version IN ('8','9') AND success", Integer.class));
+        tables.forEach((table, order) -> assertTrue(before.get(table).equals(owner.queryForList("SELECT * FROM medqueue." + table + " ORDER BY " + order)),
+                "V8/V9 must preserve existing " + table + " values."));
     }
 
     private DataSource source(String name, String password) {
@@ -115,7 +119,7 @@ class BootstrapAdministratorIT {
 
     @BeforeEach
     void resetDisposableFixture() {
-        owner.execute("TRUNCATE medqueue.audit_event, medqueue.membership, medqueue.hospital, medqueue.account");
+        owner.execute("TRUNCATE medqueue.inbox_item, medqueue.command_receipt, medqueue.appointment, medqueue.slot, medqueue.consultation_session, medqueue.doctor_assignment, medqueue.department, medqueue.audit_event, medqueue.membership, medqueue.hospital, medqueue.account");
     }
 
     @AfterAll

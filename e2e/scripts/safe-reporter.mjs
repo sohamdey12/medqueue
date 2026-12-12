@@ -20,7 +20,7 @@ export default class SafeReporter {
   onEnd(result) {
     const listing = process.argv.includes('--list');
     const passed = this.cases.filter(c => c.status === 'passed').length;
-    const status = !listing && (this.total !== 12 || passed !== 12 || this.cases.length !== 12) ? 'failed' : result.status;
+    const status = !listing && (this.total !== 13 || passed !== 13 || this.cases.length !== 13) ? 'failed' : result.status;
     console.log(`Browser suite: ${status}; discovered: ${this.total ?? 0}; passed: ${passed}`);
     const output = process.env.MQ_E2E_REPORT_PATH;
     if (!listing && output) writeFileSync(output, JSON.stringify({ status, discovered: this.total, passed, cases: this.cases }, null, 2) + '\n', { flag: 'wx' });

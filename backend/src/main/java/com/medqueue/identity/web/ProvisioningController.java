@@ -142,6 +142,7 @@ class ProvisioningController {
                 case "NAME_IN_USE" -> problems.write(request, response, 409, "NAME_IN_USE", "Hospital name unavailable.");
                 case "ACCOUNT_UNAVAILABLE" -> problems.write(request, response, 409, "ACCOUNT_UNAVAILABLE", "Account unavailable.");
                 case "GRANT_EXISTS" -> problems.write(request, response, 409, "GRANT_EXISTS", "Grant already exists.");
+                case "UNRESOLVED_VISITS" -> problems.write(request, response, 409, "UNRESOLVED_VISITS", "Resolve future schedules before changing access.");
                 case "LAST_ADMIN" -> problems.write(request, response, 409, "LAST_ADMIN", "Administrator protection prevents this operation.");
                 default -> problems.write(request, response, 503, "TEMPORARILY_UNAVAILABLE", "Identity service unavailable.");
             }
@@ -150,7 +151,9 @@ class ProvisioningController {
         } catch (IllegalArgumentException invalid) {
             problems.write(request, response, 400, "VALIDATION_FAILED", "Invalid provisioning input.");
         } catch (DataAccessException | TransactionException unavailable) {
-            problems.write(request, response, 503, "TEMPORARILY_UNAVAILABLE", "Identity service unavailable.");
+            if (com.medqueue.scheduling.application.ScheduleService.state(unavailable,"MQ001"))
+                problems.write(request, response, 409, "UNRESOLVED_VISITS", "Resolve confirmed visits before changing access.");
+            else problems.write(request, response, 503, "TEMPORARILY_UNAVAILABLE", "Identity service unavailable.");
         }
         return null;
     }

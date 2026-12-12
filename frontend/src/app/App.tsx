@@ -4,6 +4,7 @@ import { SystemStatus } from './SystemStatus'
 import { Shell } from './Shell'
 import { Icon, Panel } from '../shared/ui/Primitives'
 
+import { PublicSchedule, PublicSlots, SchedulingWorkspace, BookAppointment, MyAppointments } from '../features/scheduling/SchedulePages'
 import { HospitalWorkspace, Hospitals, Platform } from '../features/access/AccessPages'
 
 function Home() {
@@ -24,12 +25,17 @@ export function App() {
     <Route index element={<Home />} />
     <Route path="system-status" element={<SystemStatus />} />
     <Route path="hospitals" element={<Hospitals />} />
+    <Route path="hospitals/:hospitalId/doctors" element={<PublicSchedule />} />
+    <Route path="hospitals/:hospitalId/doctors/:doctorId" element={<PublicSlots />} />
     <Route element={<IdentityLayout />}>
       <Route path="platform" element={<Platform />} />
       <Route path="h/:hospitalId/workspace" element={<HospitalWorkspace />} />
+      <Route path="h/:hospitalId/schedule" element={<SchedulingWorkspace />} />
       <Route path="login" element={<AccessForm />} />
       <Route path="register" element={<AccessForm registration />} />
       <Route path="profile" element={<Profile />} />
+      <Route path="appointments" element={<MyAppointments />} />
+      <Route path="hospitals/:hospitalId/doctors/:doctorId/book" element={<BookAppointment />} />
     </Route>
     <Route path="*" element={<NotFound />} />
   </Route></Routes>

@@ -48,4 +48,11 @@ public class AuditWriter {
                 VALUES (?,?,?,?,?,?,?,?,?)
                 """, actorId, effectiveRole, hospital, action, resourceType, resource.toString(), before, after, correlation);
     }
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordSlotChange(UUID actor, String role, UUID hospital, UUID session, int slot, boolean blocked) {
+        jdbc.update("""
+                INSERT INTO audit_event(actor_id,actor_role,hospital_id,action,resource_type,resource_id,before_code,after_code,correlation_id)
+                VALUES (?,?,?,'SET_SLOT_BLOCKED','SLOT',?,?,?,?)
+                """, actor, role, hospital, session + ":" + slot, blocked ? "AVAILABLE" : "BLOCKED", blocked ? "BLOCKED" : "AVAILABLE", UUID.randomUUID());
+    }
 }

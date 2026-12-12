@@ -25,7 +25,7 @@ export function IdentityLayout() {
     return () => window.removeEventListener('focus', onFocus)
   }, [identity])
   if (!entered || view.state === 'checking') {
-    const workspace = pathname === '/profile' || pathname === '/platform' || /^\/h\/[^/]+\/workspace\/?$/.test(pathname)
+    const workspace = pathname === '/profile' || pathname === '/platform' || pathname === '/appointments' || /^\/hospitals\/[^/]+\/doctors\/[^/]+\/book\/?$/.test(pathname) || /^\/h\/[^/]+\/(?:workspace|schedule)\/?$/.test(pathname)
     return <div className={workspace ? 'mq-workspace mq-checking' : 'mq-checking'}>
       {workspace && <div className="mq-neutral-rail" aria-hidden="true"><span/><span/><span/></div>}
       <Panel aria-busy="true" className={workspace ? 'mq-workspace-content mq-neutral-content' : 'mq-session-panel mq-neutral-content'}><Feedback tone="loading">Checking your session…</Feedback><div className="mq-skeleton" aria-hidden="true"><span/><span/><span/></div></Panel>
@@ -67,7 +67,7 @@ export function Profile() {
   const { identity, self } = useOutletContext<AccountContext>()
   const draft = usePrivateDraft('profile')
   if (!self) return <Navigate to="/login" replace />
-  return <><h1>Your profile</h1><p>{self.email}</p><p>Account type: {self.kind}</p><WorkspaceLinks self={self} />
+  return <><h1>Your profile</h1><p>{self.email}</p><p>Account type: {self.kind}</p><WorkspaceLinks self={self} />{self.kind === 'PATIENT' && <p><Link to="/appointments">My appointments</Link></p>}
     <form className="account-form" onSubmit={event => {
       event.preventDefault()
       void identity.rename(String(new FormData(event.currentTarget).get('displayName')))

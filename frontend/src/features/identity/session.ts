@@ -85,7 +85,7 @@ export class BrowserIdentity {
     if (this.writing || this.view.state !== 'member') return
     await this.resolve(this.rotate(), '', true)
   }
-  private async change(required: 'member' | 'anonymous', command: () => Promise<unknown>, success: string | (() => string), broadcast = false, noticeOwner?: string) {
+  private async change(required: 'member' | 'anonymous', command: () => Promise<unknown>, success: string | (() => string), broadcast = false, noticeOwner?: string, uncertainMessage?: string) {
     if (this.writing || this.view.state !== required) return
     this.writing = true
     this.rotate()
@@ -96,7 +96,7 @@ export class BrowserIdentity {
         const uncertain = ((error instanceof TransportFailure || error instanceof InvalidResponse) && error.mutationOutcomeUnknown)
           || (error instanceof ApiProblem && error.status >= 500)
         notice = noticeOwner && uncertain
-          ? 'The change may have completed. Verify the hospital or staff record before submitting again.'
+          ? (uncertainMessage ?? 'The change may have completed. Verify the hospital or staff record before submitting again.')
           : failureMessage(error)
       }
       if (broadcast) this.notifyPeers()
@@ -123,6 +123,19 @@ export class BrowserIdentity {
     if (!permitted) return
     let receipt = ''
     return this.change('member', async () => { receipt = await command() }, () => receipt, true, self.id)
+  }
+  schedule(hospital: string, doctor: string, command: () => Promise<unknown>, success: string) {
+    if (this.view.state !== 'member') return
+    const self = this.view.self
+    if (self.kind !== 'STAFF' || !self.memberships.some(m => m.hospitalId === hospital && (m.role === 'HOSPITAL_ADMIN' || (m.role === 'DOCTOR' && self.id === doctor)))) return
+    return this.change('member', command, success, false, self.id, 'The change may have completed. Verify the session or slot before submitting again.')
+  }
+  patientCommand(command: () => Promise<string>) {
+    if (this.view.state !== 'member' || this.view.self.kind !== 'PATIENT') return
+    const self = this.view.self
+    let receipt = ''
+    return this.change('member', async () => { receipt = await command() }, () => receipt, false, self.id,
+      'The appointment change may have completed. Check My appointments before making another request.')
   }
   logout() { return this.change('member', () => this.api.logout(), '', true) }
 }

@@ -1,7 +1,7 @@
 import * as c from './contracts'
 import { CsrfState, type Fetcher } from './csrf'
 import { ApiProblem, readProblem, TransportFailure } from './problems'
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'PUT'
 type Options = { signal?: AbortSignal }
 const pathId = (id: string) => {
   if (typeof id !== 'string' || !c.uuidPattern.test(id)) throw new RangeError('Invalid identifier')
@@ -16,7 +16,7 @@ export class ApiClient {
   private generation = 0
   constructor(private readonly fetcher: Fetcher = (...args) => fetch(...args)) { this.csrf = new CsrfState(fetcher) }
   clearSession() { this.generation++; this.csrf.clear() }
-  private async request<T>(method: Method, path: string, expected: number, decode: c.Decoder<T>, body?: unknown, options: Options = {}, userActivity = false): Promise<T> {
+  private async request<T>(method: Method, path: string, expected: number, decode: c.Decoder<T>, body?: unknown, options: Options = {}, userActivity = false, idempotencyKey?: string): Promise<T> {
     const unsafe = method !== 'GET'
     const generation = this.generation
     const assertCurrent = () => { if (generation !== this.generation) throw new DOMException('Obsolete session', 'AbortError') }
@@ -24,6 +24,7 @@ export class ApiClient {
     signal.throwIfAborted()
     const headers = new Headers({ Accept: 'application/json, application/problem+json' })
     if (userActivity) headers.set('X-MedQueue-Activity', 'user')
+    if (idempotencyKey !== undefined) { pathId(idempotencyKey); headers.set('Idempotency-Key', idempotencyKey) }
     if (unsafe) { const { headerName, token } = await this.csrf.get(); headers.set(headerName, token) }
     if (body !== undefined) headers.set('Content-Type', 'application/json')
     assertCurrent()
@@ -67,5 +68,20 @@ export class ApiClient {
   grantStaff(h: string, body: c.StaffReference & {role: c.SubordinateRole}) { return this.request('POST', `/hospitals/${pathId(h)}/staff`, 201, c.grant, body) }
   revokeStaff(h: string, u: string, role: c.SubordinateRole) { if (!c.roles.includes(role) || (role as c.Role) === 'HOSPITAL_ADMIN') throw new RangeError('Invalid subordinate role'); return this.request('DELETE', `/hospitals/${pathId(h)}/staff/${pathId(u)}/roles/${role}`, 204, () => undefined) }
   deactivateAccount(u: string) { return this.request('PATCH', `/platform/accounts/${pathId(u)}`, 200, c.accountState, { active: false }) }
+  departments(h: string, page = 0, options?: Options) { return this.request('GET', `/hospitals/${pathId(h)}/departments` + paging(page, 20), 200, c.page(c.department), undefined, options) }
+  doctors(h: string, page = 0, departmentId?: string, options?: Options) { return this.request('GET', `/hospitals/${pathId(h)}/doctors` + paging(page, 20) + (departmentId ? '&departmentId=' + pathId(departmentId) : ''), 200, c.page(c.doctor), undefined, options) }
+  slots(h: string, d: string, from: string, to: string, page = 0, options?: Options) { return this.request('GET', `/hospitals/${pathId(h)}/doctors/${pathId(d)}/slots` + paging(page, 20) + '&' + new URLSearchParams({ from, to }), 200, c.page(c.availableSlot), undefined, options) }
+  sessions(h: string, date: string, page = 0, options?: Options) { return this.request('GET', `/hospitals/${pathId(h)}/sessions` + paging(page, 20) + '&' + new URLSearchParams({ date }), 200, c.page(c.consultationSession), undefined, options) }
+  createDepartment(h: string, name: string) { return this.request('POST', `/hospitals/${pathId(h)}/departments`, 201, c.department, { name }) }
+  assignDoctor(h: string, d: string, departmentId: string, specialty: string, defaultMinutes: number) { return this.request('PUT', `/hospitals/${pathId(h)}/doctors/${pathId(d)}`, 201, c.doctor, { departmentId, specialty, defaultMinutes }) }
+  publishSession(h: string, doctorId: string, startsAt: string, endsAt: string, slotMinutes: number) { return this.request('POST', `/hospitals/${pathId(h)}/sessions`, 201, c.consultationSession, { doctorId, startsAt, endsAt, slotMinutes }) }
+  retireSession(s: string) { return this.request('POST', `/sessions/${pathId(s)}/retire`, 204, () => undefined) }
+  setSlotBlocked(s: string, n: number, blocked: boolean) { if (!Number.isInteger(n) || n < 1 || n > 288) throw new RangeError('Invalid slot'); return this.request('PUT', `/sessions/${pathId(s)}/slots/${n}/block`, 200, c.slotState, { blocked }) }
+
+  bookAppointment(sessionId: string, slotNo: number, key: string) { pathId(sessionId); if (!Number.isInteger(slotNo) || slotNo < 1 || slotNo > 288) throw new RangeError('Invalid slot'); return this.request('POST', '/appointments', 201, c.appointment, { sessionId, slotNo }, {}, false, key) }
+  myAppointments(view: 'upcoming' | 'history', page = 0, options?: Options) { return this.request('GET', '/appointments/me' + paging(page, 20) + '&view=' + view, 200, c.page(c.appointment), undefined, options) }
+  appointment(id: string, options?: Options) { return this.request('GET', `/appointments/${pathId(id)}`, 200, c.appointment, undefined, options) }
+  cancelAppointment(id: string) { return this.request('POST', `/appointments/${pathId(id)}/cancel`, 200, c.appointment) }
+
 }
 export { ApiProblem }

@@ -13,7 +13,7 @@ const navigation = [
 export function Shell() {
   const { pathname } = useLocation()
   const auth = pathname === '/login' || pathname === '/register'
-  const workspace = pathname === '/profile' || pathname === '/platform' || /^\/h\/[^/]+\/workspace\/?$/.test(pathname)
+  const workspace = pathname === '/profile' || pathname === '/platform' || pathname === '/appointments' || /^\/hospitals\/[^/]+\/doctors\/[^/]+\/book\/?$/.test(pathname) || /^\/h\/[^/]+\/(?:workspace|schedule)\/?$/.test(pathname)
   return <div className="mq-app">
     <a className="skip" href="#content">Skip to content</a>
     <header className="shell-header">

@@ -37,7 +37,7 @@ export function Hospitals() {
     {result.isPending ? <Feedback tone="loading">Loading hospitals…</Feedback> : result.isError
       ? <><Feedback tone="error">Hospital directory unavailable.</Feedback><Button onClick={() => void result.refetch()}>Retry directory</Button></>
       : <>{!result.data.items.length && <p>No active hospitals on this page.</p>}
-        <ul className="mq-record-grid">{result.data.items.map(h => <li key={h.id}><strong>{h.name}</strong> · {h.zoneId}<br/>Hospital ID: {h.id}</li>)}</ul>
+        <ul className="mq-record-grid">{result.data.items.map(h => <li key={h.id}><strong>{h.name}</strong> · {h.zoneId}<br/>Hospital ID: {h.id}<p><Link to={`/hospitals/${h.id}/doctors`}>Doctors and availability</Link></p></li>)}</ul>
         <Paging page={page} total={result.data.total} select={select} /></>}
   </Panel>
 }
@@ -59,7 +59,7 @@ export function HospitalWorkspace() {
   return <><h1>Hospital workspace</h1><p>Hospital ID: {hospitalId}</p>
     {grants.map(m => <h2 key={m.role}>{roleName[m.role]}</h2>)}
     {grants.some(m => m.role === 'HOSPITAL_ADMIN') && <Roster key={hospitalId} hospital={hospitalId} />}
-    <Link to="/profile">Your profile</Link></>
+    <p><Link to={`/h/${hospitalId}/schedule`}>Consultation scheduling</Link></p><Link to="/profile">Your profile</Link></>
 }
 
 function Roster({ hospital }: { hospital: string }) {

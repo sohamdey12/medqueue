@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class BrowserAuthenticationIT {
     private static final String ORIGIN = "http://127.0.0.1:18080";
     private static final String API = "/api/v1";
-    private static final AtomicReference<Instant> TIME = new AtomicReference<>(Instant.parse("2026-12-10T00:00:00Z"));
+    private static final AtomicReference<Instant> TIME = new AtomicReference<>(Instant.now());
     @Configuration(proxyBeanMethods = false)
     static class TestClockConfig {
         @Bean @Primary Clock testClock() {
@@ -387,10 +387,12 @@ class BrowserAuthenticationIT {
         problem(roster(local, first, "?hospitalId=" + second), 400, "VALIDATION_FAILED");
         problem(request("GET", "/hospitals/not-a-uuid/staff", local, null, null, null, null, false), 400, "VALIDATION_FAILED");
         Session fresh = csrf(local);
-        // Staff POST is now implemented; malformed commands still fail, and future routes remain closed.
+        // Staff and department POST are implemented; malformed commands fail and unknown routes remain closed.
         problem(request("POST", "/hospitals/" + first + "/staff", local, ORIGIN, fresh.header(), fresh.token(),
                 "{}", false), 400, "VALIDATION_FAILED");
         problem(request("POST", "/hospitals/" + first + "/departments", local, ORIGIN, fresh.header(), fresh.token(),
+                "{}", false), 400, "VALIDATION_FAILED");
+        problem(request("POST", "/hospitals/" + first + "/unimplemented-route", local, ORIGIN, fresh.header(), fresh.token(),
                 "{}", false), 404, "NOT_FOUND");
     }
 
@@ -1182,5 +1184,80 @@ class BrowserAuthenticationIT {
         }
         assertEquals(before+1, version(target.id()));
         assertEquals(1L, deactivationAudits(target.id()));
+    }
+
+    // Phase 3/4: real HTTP, role boundaries, DB capacity and audit/receipt coupling.
+    private String scheduleDay() { return TIME.get().plus(Duration.ofDays(3)).atZone(ZoneId.of("Asia/Kolkata")).toLocalDate().toString(); }
+    private String scheduleBody(UUID doctor,String day,String start,String end) {
+        return json.writeValueAsString(Map.of("doctorId",doctor.toString(),"startsAt",day+"T"+start+":00+05:30","endsAt",day+"T"+end+":00+05:30","slotMinutes",15));
+    }
+    private UUID scheduleDepartment(Session local,UUID hospital,String name) throws Exception {
+        var r=provision(local,"POST","/hospitals/"+hospital+"/departments",json.writeValueAsString(Map.of("name",name)));
+        assertEquals(201,r.statusCode());return UUID.fromString(body(r).path("id").asText());
+    }
+    private void scheduleAssignment(Session local,UUID hospital,UUID doctor,UUID department) throws Exception {
+        assertEquals(201,provision(local,"PUT","/hospitals/"+hospital+"/doctors/"+doctor,json.writeValueAsString(Map.of("departmentId",department.toString(),"specialty","General medicine","defaultMinutes",15))).statusCode());
+    }
+    private HttpResponse<String> book(Session patient,UUID target,int slot,UUID key) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create(base+API+"/appointments")).timeout(Duration.ofSeconds(20))
+            .header("Cookie",patient.cookie()).header("Origin",ORIGIN).header(patient.header(),patient.token()).header("Idempotency-Key",key.toString()).header("Content-Type","application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("sessionId",target.toString(),"slotNo",slot)))).build(),HttpResponse.BodyHandlers.ofString());
+    }
+    @Test void scheduleGridRejectsOverlapAcrossHospitalsAndEnforcesScopedRoles() throws Exception {
+        UUID h=directoryHospital(true), other=directoryHospital(true);
+        Fixture local=directoryAccount("STAFF",true), doctor=directoryAccount("STAFF",true), patient=directoryAccount("PATIENT",true);
+        directoryGrant(h,local,"HOSPITAL_ADMIN",true);directoryGrant(other,local,"HOSPITAL_ADMIN",true);
+        directoryGrant(h,doctor,"DOCTOR",true);directoryGrant(other,doctor,"DOCTOR",true);
+        Session admin=csrf(authenticated(local)), clinician=csrf(authenticated(doctor)), member=csrf(authenticated(patient));
+        UUID dep=scheduleDepartment(admin,h,"Medicine"), dep2=scheduleDepartment(admin,other,"Medicine");
+        scheduleAssignment(admin,h,doctor.id(),dep);scheduleAssignment(admin,other,doctor.id(),dep2);
+        String day=scheduleDay(), path="/hospitals/"+h+"/sessions";
+        problem(provision(member,"POST",path,scheduleBody(doctor.id(),day,"09:00","10:00")),403,"FORBIDDEN");
+        var r=provision(clinician,"POST",path,scheduleBody(doctor.id(),day,"09:00","10:00"));assertEquals(201,r.statusCode());
+        UUID sid=UUID.fromString(body(r).path("id").asText());
+        assertEquals(4,owner.queryForObject("SELECT count(*) FROM medqueue.slot WHERE session_id=?",Integer.class,sid));
+        problem(provision(admin,"POST","/hospitals/"+other+"/sessions",scheduleBody(doctor.id(),day,"09:30","10:30")),409,"SESSION_OVERLAP");
+        assertEquals(201,provision(admin,"POST",path,scheduleBody(doctor.id(),day,"10:00","11:00")).statusCode());
+        String slots="/hospitals/"+h+"/doctors/"+doctor.id()+"/slots?from="+day+"&to="+day;
+        assertEquals(8,body(request("GET",slots,null,null,null,null,null,false)).path("total").asInt());
+        assertEquals(200,provision(clinician,"PUT","/sessions/"+sid+"/slots/1/block","{\"blocked\":true}").statusCode());
+        assertEquals(7,body(request("GET",slots,null,null,null,null,null,false)).path("total").asInt());
+        problem(provision(admin,"DELETE",staffRole(h,doctor.id(),"DOCTOR"),null),409,"UNRESOLVED_VISITS");
+        assertEquals(204,provision(clinician,"POST","/sessions/"+sid+"/retire",null).statusCode());
+        assertEquals(4,body(request("GET",slots,null,null,null,null,null,false)).path("total").asInt());
+        assertEquals(2L,provisioningAuditCount(h,"PUBLISH_SESSION"));
+        assertEquals(1L,provisioningAuditCount(h,"SET_SLOT_BLOCKED"));
+        assertEquals(1L,provisioningAuditCount(h,"RETIRE_SESSION"));
+    }
+    @Test void patientBookingRaceReplayCancellationAndLifecycleGuards() throws Exception {
+        UUID h=directoryHospital(true);Fixture local=directoryAccount("STAFF",true), doctor=directoryAccount("STAFF",true), one=directoryAccount("PATIENT",true), two=directoryAccount("PATIENT",true);
+        directoryGrant(h,local,"HOSPITAL_ADMIN",true);directoryGrant(h,doctor,"DOCTOR",true);
+        Session admin=csrf(authenticated(local)), a=csrf(authenticated(one)), b=csrf(authenticated(two));
+        UUID dep=scheduleDepartment(admin,h,"Medicine");scheduleAssignment(admin,h,doctor.id(),dep);
+        String day=scheduleDay(); var published=provision(admin,"POST","/hospitals/"+h+"/sessions",scheduleBody(doctor.id(),day,"09:00","10:00"));assertEquals(201,published.statusCode());
+        UUID sid=UUID.fromString(body(published).path("id").asText()), ka=UUID.randomUUID(), kb=UUID.randomUUID();
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        HttpResponse<String> ra,rb;
+        try { var latch=new java.util.concurrent.CountDownLatch(1);var fa=pool.submit(()->{latch.await();return book(a,sid,1,ka);});var fb=pool.submit(()->{latch.await();return book(b,sid,1,kb);});latch.countDown();ra=fa.get(30,java.util.concurrent.TimeUnit.SECONDS);rb=fb.get(30,java.util.concurrent.TimeUnit.SECONDS); }
+        finally { pool.shutdownNow(); }
+        boolean aWon=ra.statusCode()==201;var winner=aWon?ra:rb;var loser=aWon?rb:ra;Session winning=aWon?a:b, losing=aWon?b:a;UUID key=aWon?ka:kb;
+        assertEquals(201,winner.statusCode());problem(loser,409,"SLOT_TAKEN");String appointment=body(winner).path("id").asText();
+        assertEquals(body(winner),body(book(winning,sid,1,key)));problem(book(winning,sid,2,key),409,"KEY_REUSED");
+        problem(request("GET","/appointments/"+appointment,losing.cookie(),null,null,null,null,false),404,"NOT_FOUND");
+        problem(provision(losing,"POST","/appointments/"+appointment+"/cancel",null),404,"NOT_FOUND");
+        problem(provision(admin,"PUT","/sessions/"+sid+"/slots/1/block","{\"blocked\":true}"),409,"SLOT_IN_USE");
+        problem(provision(admin,"POST","/sessions/"+sid+"/retire",null),409,"UNRESOLVED_VISITS");
+        assertEquals(1,owner.queryForObject("SELECT count(*) FROM medqueue.appointment WHERE session_id=? AND status='CONFIRMED'",Integer.class,sid));
+        String availability="/hospitals/"+h+"/doctors/"+doctor.id()+"/slots?from="+day+"&to="+day;
+        assertEquals(3,body(request("GET",availability,null,null,null,null,null,false)).path("total").asInt());
+        assertEquals(1,body(request("GET","/appointments/me",winning.cookie(),null,null,null,null,false)).path("total").asInt());
+        assertEquals(0,body(request("GET","/appointments/me",losing.cookie(),null,null,null,null,false)).path("total").asInt());
+        var cancelled=provision(winning,"POST","/appointments/"+appointment+"/cancel",null);assertEquals(200,cancelled.statusCode());assertEquals("CANCELLED",body(cancelled).path("status").asText());
+        assertEquals(200,provision(winning,"POST","/appointments/"+appointment+"/cancel",null).statusCode());
+        assertEquals(4,body(request("GET",availability,null,null,null,null,null,false)).path("total").asInt());
+        assertEquals(body(winner),body(book(winning,sid,1,key))); // Replay returns original receipt, not a new visit.
+        assertEquals(1L,provisioningAuditCount(h,"BOOK_APPOINTMENT"));assertEquals(1L,provisioningAuditCount(h,"CANCEL_APPOINTMENT"));
+        assertEquals(2,owner.queryForObject("SELECT count(*) FROM medqueue.inbox_item WHERE appointment_id=?",Integer.class,UUID.fromString(appointment)));
+        assertEquals(201,book(losing,sid,1,UUID.randomUUID()).statusCode());
     }
 }

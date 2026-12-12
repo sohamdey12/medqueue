@@ -12,7 +12,7 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
-          sh backend/mvnw --batch-mode "-Dtest=*Test,*IT" verify
+          (cd backend && sh mvnw --batch-mode "-Dtest=*Test,*IT" verify)
       - name: Create ephemeral local credentials
         run: |
           for name in POSTGRES_PASSWORD APP_DB_PASSWORD MIGRATION_DB_PASSWORD; do
@@ -34,6 +34,8 @@ jobs:
           docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='5' AND success" | grep -x 1
           docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='6' AND success" | grep -x 1
           docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='7' AND success" | grep -x 1
+          docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='8' AND success" | grep -x 1
+          docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='9' AND success" | grep -x 1
           curl -fsS http://localhost:8080/api/v1/hospitals | jq -e '.items == [] and .page == 0 and .size == 20 and .total == 0'
           response=$(curl -sS -o /tmp/tenant-problem -w '%{http_code}' http://localhost:8080/api/v1/hospitals/00000000-0000-4000-8000-000000000001/staff)
           test "$response" = 401
@@ -60,7 +62,7 @@ jobs:
           npm audit --audit-level=high
           npm run typecheck
           npm test -- --pool=forks --isolate --no-file-parallelism --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=/tmp/medqueue-vitest.json
-          node -e 'const r=require("/tmp/medqueue-vitest.json"); if(r.numTotalTests!==72||r.numPassedTests!==72||r.numFailedTests!==0||r.numPendingTests!==0||r.numTodoTests!==0) process.exit(1); console.log("PASS: 72 frontend tests");'
+          node -e 'const r=require("/tmp/medqueue-vitest.json"); if(r.numTotalTests!==88||r.numPassedTests!==88||r.numFailedTests!==0||r.numPendingTests!==0||r.numTodoTests!==0) process.exit(1); console.log("PASS: 88 frontend tests");'
           npm run build
       - name: Install isolated pinned browser verification tooling
         working-directory: e2e

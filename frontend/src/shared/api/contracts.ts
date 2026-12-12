@@ -46,3 +46,24 @@ export const page = <T>(decode: Decoder<T>): Decoder<Page<T>> => v => {
   if (size < 1 || size > 100 || items.length > size || items.length > total) return fail()
   return { items, page: integer(o.page), size, total }
 }
+
+export type Department = { id: string; name: string }
+export type Doctor = { doctorId: string; hospitalId: string; departmentId: string; displayName: string; specialty: string; defaultMinutes: number }
+export type ConsultationSession = { id: string; doctorId: string; startsAt: string; endsAt: string; slotMinutes: number; queueState: 'OPEN' | 'CLOSED'; zoneId: string }
+export type AvailableSlot = { sessionId: string; slotNo: number; startsAt: string; endsAt: string; zoneId: string }
+export type SlotState = { sessionId: string; slotNo: number; blocked: boolean }
+const slotLength = (v: unknown) => { const n = integer(v); return n >= 5 && n <= 120 ? n : fail() }
+const slotNumber = (v: unknown) => { const n = integer(v); return n >= 1 && n <= 288 ? n : fail() }
+const instant = (v: unknown) => { const s = text(v); return /T.*(?:Z|[+-]\d\d:\d\d)$/.test(s) && Number.isFinite(Date.parse(s)) ? s : fail() }
+const timeRange = (o: Record<string, unknown>) => { const startsAt = instant(o.startsAt), endsAt = instant(o.endsAt); if (Date.parse(endsAt) <= Date.parse(startsAt)) return fail(); return { startsAt, endsAt, zoneId: text(o.zoneId) } }
+export const department: Decoder<Department> = v => { const o = record(v); return { id: uuid(o.id), name: text(o.name) } }
+export const doctor: Decoder<Doctor> = v => { const o = record(v); return { doctorId: uuid(o.doctorId), hospitalId: uuid(o.hospitalId), departmentId: uuid(o.departmentId), displayName: text(o.displayName), specialty: text(o.specialty), defaultMinutes: slotLength(o.defaultMinutes) } }
+export const consultationSession: Decoder<ConsultationSession> = v => { const o = record(v); if (o.queueState !== 'OPEN' && o.queueState !== 'CLOSED') return fail(); return { id: uuid(o.id), doctorId: uuid(o.doctorId), ...timeRange(o), slotMinutes: slotLength(o.slotMinutes), queueState: o.queueState } }
+export const availableSlot: Decoder<AvailableSlot> = v => { const o = record(v); return { sessionId: uuid(o.sessionId), slotNo: slotNumber(o.slotNo), ...timeRange(o) } }
+export const slotState: Decoder<SlotState> = v => { const o = record(v); return { sessionId: uuid(o.sessionId), slotNo: slotNumber(o.slotNo), blocked: bool(o.blocked) } }
+
+export type Appointment = { id: string; sessionId: string; slotNo: number; hospitalId: string; doctorId: string; startsAt: string; zoneId: string; status: 'CONFIRMED' | 'CANCELLED'; previousId?: string; createdAt: string }
+export const appointment: Decoder<Appointment> = v => {
+  const o = record(v); if (o.status !== 'CONFIRMED' && o.status !== 'CANCELLED') return fail()
+  return { id: uuid(o.id), sessionId: uuid(o.sessionId), slotNo: slotNumber(o.slotNo), hospitalId: uuid(o.hospitalId), doctorId: uuid(o.doctorId), startsAt: instant(o.startsAt), zoneId: text(o.zoneId), status: o.status, previousId: o.previousId == null ? undefined : uuid(o.previousId), createdAt: instant(o.createdAt) }
+}

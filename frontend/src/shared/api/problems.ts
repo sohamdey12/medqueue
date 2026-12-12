@@ -5,6 +5,8 @@ const messages: Record<string, string> = {
   NOT_FOUND: 'The requested resource is unavailable.', VALIDATION_FAILED: 'Check the submitted values.',
   LAST_ADMIN: 'This change would remove a required administrator.', GRANT_EXISTS: 'This role is already assigned.',
   ACCOUNT_UNAVAILABLE: 'The account could not be created.', NAME_IN_USE: 'That name is unavailable.',
+  SLOT_TAKEN: 'That time was booked by another request. Refresh availability.', SLOT_BLOCKED: 'That time is no longer available.', SLOT_IN_USE: 'A confirmed appointment uses this slot.', KEY_REUSED: 'This request key belongs to a different booking.', BOOKING_WINDOW: 'Choose an available future time within 30 days.', CUTOFF_PASSED: 'This appointment has already started.',
+  SESSION_OVERLAP: 'The doctor already has a session during that time.', ASSIGNMENT_EXISTS: 'That doctor already has an assignment.', INVALID_STATE: 'That session is no longer editable.',
   UNRESOLVED_VISITS: 'Resolve existing commitments before this change.', RATE_LIMITED: 'Too many requests. Try again later.',
   TEMPORARILY_UNAVAILABLE: 'The service is temporarily unavailable.', UNSUPPORTED_MEDIA_TYPE: 'Unsupported request format.',
 }
