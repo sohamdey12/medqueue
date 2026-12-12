@@ -6,3 +6,7 @@ target/
 backend/.mvn/wrapper/*.jar
 .idea/
 .vscode/
+.env.production
+*.p12
+*.key
+privkey.pem

@@ -42,6 +42,7 @@ export function WorkspaceFrame({ self, children }: { self: Self; children: React
       <p className="eyebrow">Verified workspace</p><strong>{title}</strong>
       <nav aria-label="Account workspace navigation">
         <NavLink to="/profile" end><Icon name="account"/>Account overview</NavLink>
+        {self.kind === 'PATIENT' && <NavLink to="/appointments"><Icon name="pulse"/>Appointments</NavLink>}
         {self.kind === 'SUPER_ADMIN' && pathname !== '/profile' && <NavLink to="/platform"><Icon name="hospital"/>Facility administration</NavLink>}
       </nav>
     </aside>

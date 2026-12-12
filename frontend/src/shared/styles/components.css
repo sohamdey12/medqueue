@@ -39,3 +39,13 @@ nav[aria-label="Results pages"] { display: flex; flex-wrap: wrap; align-items: c
 .mq-auth-panel .account-form { max-width:none; }
 .mq-auth-panel .account-form > button { justify-self:stretch; }
 @media(max-width:767px) { .mq-section-heading > button { width:100%; } .mq-workspace-content .account-form button { justify-self:stretch; } }
+
+/* Queue and booking actions: keep long references and confirmations inside narrow cards. */
+.mq-roster-list li button, .mq-record-grid li button { max-width: 100%; margin-block: .3rem; }
+.mq-roster-list li [role=group], .mq-record-grid li [role=group] { margin-block: .75rem; padding: .75rem; border: 1px solid var(--mq-border); border-radius: var(--mq-radius-sm); min-width: 0; }
+.mq-workspace-content label:has(> input[type=date]), .mq-workspace-content label:has(> select) { display: grid; gap: .4rem; max-width: 34rem; min-width: 0; margin-block: .5rem; }
+@media (max-width: 480px) {
+  .mq-roster-list li, .mq-record-grid li { padding: .75rem; }
+  .mq-roster-list li button, .mq-record-grid li button { width: 100%; justify-content: center; }
+  .mq-workspace-content { padding-inline: .85rem; }
+}

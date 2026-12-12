@@ -36,6 +36,8 @@ jobs:
           docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='7' AND success" | grep -x 1
           docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='8' AND success" | grep -x 1
           docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='9' AND success" | grep -x 1
+          docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='10' AND success" | grep -x 1
+          docker compose exec -T db psql -U postgres -d medqueue -Atc "SELECT count(*) FROM medqueue.flyway_schema_history WHERE version='11' AND success" | grep -x 1
           curl -fsS http://localhost:8080/api/v1/hospitals | jq -e '.items == [] and .page == 0 and .size == 20 and .total == 0'
           response=$(curl -sS -o /tmp/tenant-problem -w '%{http_code}' http://localhost:8080/api/v1/hospitals/00000000-0000-4000-8000-000000000001/staff)
           test "$response" = 401
@@ -62,7 +64,7 @@ jobs:
           npm audit --audit-level=high
           npm run typecheck
           npm test -- --pool=forks --isolate --no-file-parallelism --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=/tmp/medqueue-vitest.json
-          node -e 'const r=require("/tmp/medqueue-vitest.json"); if(r.numTotalTests!==88||r.numPassedTests!==88||r.numFailedTests!==0||r.numPendingTests!==0||r.numTodoTests!==0) process.exit(1); console.log("PASS: 88 frontend tests");'
+          node -e 'const r=require("/tmp/medqueue-vitest.json"); if(r.numTotalTests!==92||r.numPassedTests!==92||r.numFailedTests!==0||r.numPendingTests!==0||r.numTodoTests!==0) process.exit(1); console.log("PASS: 92 frontend tests");'
           npm run build
       - name: Install isolated pinned browser verification tooling
         working-directory: e2e
@@ -70,6 +72,7 @@ jobs:
           npm ci --strict-peer-deps --engine-strict --no-fund --no-audit
           npm audit --audit-level=high
           npm run test:guards
+          node --test scripts/safe-reporter.test.mjs
           npm run list
           node node_modules/@playwright/test/cli.js install --with-deps chromium
       - name: Verify real browser journeys using a fresh loopback-only Compose project

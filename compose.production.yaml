@@ -1,0 +1,56 @@
+# Standalone file; never merge into the development Compose file.
+name: medqueue-production
+services:
+  db:
+    image: postgres:18.7
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: medqueue
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
+      MIGRATION_DB_PASSWORD: ${MIGRATION_DB_PASSWORD:?Set MIGRATION_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./infrastructure/postgres/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, medqueue]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: production
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_SSL_ENABLED: 'true'
+      SERVER_SSL_KEY_STORE: file:/run/medqueue-tls/backend.p12
+      SERVER_SSL_KEY_STORE_TYPE: PKCS12
+      SERVER_SSL_KEY_STORE_PASSWORD: ${MQ_BACKEND_KEYSTORE_PASSWORD:?Set backend keystore password}
+      MANAGEMENT_SERVER_SSL_ENABLED: 'false'
+      MEDQUEUE_BROWSER_ORIGIN: ${MQ_PUBLIC_ORIGIN:?Set exact HTTPS origin}
+      DB_URL: jdbc:postgresql://db:5432/medqueue
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
+      MIGRATION_DB_PASSWORD: ${MIGRATION_DB_PASSWORD:?Set MIGRATION_DB_PASSWORD}
+    volumes:
+      - ${MQ_BACKEND_TLS_DIR:?Set backend TLS directory}:/run/medqueue-tls:ro
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '443:443'
+    volumes:
+      - ./infrastructure/nginx/production.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${MQ_PUBLIC_TLS_DIR:?Set public TLS directory}:/run/medqueue-tls/public:ro
+      - ${MQ_BACKEND_CA_DIR:?Set backend CA directory}:/run/medqueue-tls/ca:ro
+    depends_on:
+      - backend
+volumes:
+  pgdata:
+    external: true
+    name: ${MQ_PRODUCTION_VOLUME:?Set dedicated pre-created production volume}

@@ -53,5 +53,12 @@ test('patient checks in and observes live doctor consultation transitions', asyn
       await expect(pp.getByText(`Token 1 · ${state}`,{exact:true})).toBeVisible({timeout:20_000});
     }
     expect((await request(pc,'GET',`/appointments/${id}`,200)).status).toBe('COMPLETED');
+    // Exercise both authenticated queue layouts at narrow mobile widths.
+    for (const width of [320, 375]) {
+      for (const current of [pp, dp]) {
+        await current.setViewportSize({width, height: 812});
+        await expect.poll(()=>current.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      }
+    }
   } finally { await pc.close(); await dc.close(); await mc.close(); }
 });

@@ -1,59 +1,64 @@
 # MedQueue
 
-Hospital Appointment & Intelligent Patient Queue Management System · Phase 2 identity and tenant access
+Hospital appointment and patient queue management — Java full-stack portfolio project.
 
-Two patients see the same available slot. Only one should leave with a confirmation. At the hospital, two staff members press “call next”. Only one patient should be called. MedQueue uses these two everyday problems to connect relational database design, Java transactions, browser security and real-time UI updates in one explainable portfolio project.
+MedQueue connects patients, receptionists, doctors and hospital administrators in a single application. Patients book a published consultation slot, check in and observe their queue token, position and estimated wait. Doctors call, start and complete consultations; authorized staff handle scheduling and missed appointments.
 
-The accepted foundation serves a React system-status page through Nginx and checks database-backed readiness. Phase 2 checkpoint 1 adds a forward-only identity migration and an opt-in administrator bootstrap. Local verification has passed all ten automated tests, interactive administrator creation, audit integrity and idempotent retry. Checkpoint 1 was formally accepted on 10 December 2026. Checkpoint 2 implements the browser authentication and session API. All 24 automated tests, packaged authentication checks and static source review passed. The owner formally accepted checkpoint 2 on 10 December 2026 at implementation commit 40c0240. Checkpoint 3 implements hospital-scoped directory and roster reads, patient registration and profile edits, hospital/staff provisioning, grant revocation, durable session invalidation, platform account deactivation and transactional audit. All 73 automated tests, seven migrations and isolated packaged runtime checks passed on 10 December 2026. The owner formally accepted checkpoint 3 on 10 December 2026 at verified implementation commit `acc432e0eeb56fe0cc8af32151b7dd737b3c4cb4`, with the documented findings and limitations. Formal acceptance commit `f166ef5f0ab4900dc52137dac40878dc723ae60f` is verified. Checkpoint 4A adds a public router and typed client foundation; dependency resolution and local verification are pending. [4A guide](docs/frontend-foundation.md). React login UI, appointments and queues remain planned. [Checkpoint 3 verification record](docs/checkpoint3-verification.md). [Browser authentication verification](docs/browser-auth.md). [Checkpoint guide](docs/identity-bootstrap.md) · [Verification results](PROJECT_STATUS.md)
+## Features
+
+- Public hospital and doctor directory; patient registration and secure session authentication.
+- Hospital-scoped role-based access, staff provisioning, audit records and account deactivation.
+- Doctor schedules, slot capacity, transactional booking, cancellation and atomic rescheduling.
+- Receptionist booking and check-in; patient check-in; unique session queue tokens.
+- Doctor consultation lifecycle and missed-appointment resolution; patient status refresh every five seconds while tracking is open.
+- PostgreSQL constraints, Flyway V1–V11, typed HTTP client, CSRF protection and identity-scoped private state.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    P[Patient / staff browser] --> N[Nginx same-origin gateway]
+    N --> R[React static application]
+    N --> B[Spring Boot modular monolith]
+    B --> I[Identity and authorization]
+    B --> S[Scheduling]
+    B --> A[Booking]
+    B --> Q[Clinical queue]
+    I --> D[(PostgreSQL)]
+    S --> D
+    A --> D
+    Q --> D
+```
+
+Java 21, Spring Boot 4.1.3, PostgreSQL 18.7, React 19, TypeScript, Vite, TanStack Query, Docker Compose, Maven, Flyway, Vitest and Playwright. A modular monolith keeps transactions local; polling avoids introducing a broker or WebSocket infrastructure before evidence justifies it. Waiting time is an operational estimate, not clinical guidance.
 
 ## Run locally
 
-Use Docker Engine with Compose and access to the public dependency registries. In PowerShell from the project root:
+Requirements: Docker Desktop / Engine with Compose; Java 21 and Node 24 for native builds and tests. From the repository root, copy `.env.example` to `.env` **only if it does not already exist**. Fill in three distinct random passwords. Retain those values for the lifetime of the initialized database volume.
 
-```powershell
-if (!(Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
-```
-
-Set three distinct random local passwords in .env. Keep this file private. On first startup PostgreSQL uses them to initialize the volume. Keep the same values on subsequent starts.
-
-```powershell
+```sh
 docker compose up --build --wait
 ```
 
-Open [MedQueue locally](http://localhost:8080). Choose **Check connection** to refresh the database-backed readiness result. Run `docker compose down` to stop the stack and retain the database volume.
+Open http://127.0.0.1:8080. Bootstrap an administrator using the interactive process in [identity bootstrap](docs/identity-bootstrap.md). Use synthetic accounts only. Do not remove database volumes or reset an existing installation.
 
-## Foundation checks
+## Demonstration
 
-The backend builds with `backend\mvnw.cmd verify` on Windows or `sh backend/mvnw verify` on Linux. The wrapper retrieves Apache Maven 3.9.16 on first use. For a standalone frontend build, run `npm ci` and `npm run build` in frontend/ using the committed lockfile. The verified production build uses the Linux Docker builder. CI builds both images, then checks HTML, readiness, a Problem Details response and the Flyway history row. [Initial OpenAPI contract](docs/openapi.json)
+1. Administrator creates a hospital and grants a hospital manager access.
+2. Manager creates a department, assigns a doctor and publishes a session.
+3. Patient registers, books a slot and opens My appointments.
+4. Patient or receptionist checks in; the token is allocated transactionally.
+5. Doctor calls next, starts and completes consultation. Patient tracking reflects the committed state.
+6. Review appointment history and the audit-backed lifecycle.
 
-## Checkpoint 4D browser verification (candidate)
+## Verification
 
-The accepted 4C-R1 implementation includes registration, login, profile, hospital administration and secure draft preservation. The separate `e2e/` package adds pinned Chromium browser regression tests and guarded isolation checks without changing application dependencies. Follow [the 4D verification guide](docs/checkpoint4d-verification.md) and the candidate's external guarded verifier; do not run these write-capable tests against a normal development or shared database. The full runtime verification is pending.
+The final MVP candidate had 83 backend tests, 91 frontend tests, five isolation guards and 14 browser cases pass across the owner-reported verification runs. The browser rerun exited 0. The production-readiness increment adds a frontend navigation test, three reporter tests and narrow-screen browser assertions, and corrects stale CI/reporter counts; its own runtime verification is pending. Do not interpret these counts as a clinical safety certification or a production load benchmark.
 
-## Planned demonstration
+Native frontend: `cd frontend`, `npm ci`, `npm test`, `npm run build`. Backend: from `backend`, run `./mvnw -Dtest='*Test,*IT' verify` (Windows: `mvnw.cmd`). Integration tests need Docker and disposable PostgreSQL. Browser tests are write-capable: use only the isolated runner described in [browser verification](docs/checkpoint4d-verification.md), never a normal or deployed database.
 
-1. A patient finds a doctor, books a dated slot and can cancel or reschedule.
-2. A receptionist checks the patient in. A private page shows their token, position and estimated wait. The waiting-room screen shows tokens only.
-3. A doctor calls and completes a consultation. Authorized clinical staff can adjust operational priority with an audited reason.
-4. Two browser windows follow the same queue. Refreshing or reconnecting recovers its committed state.
-5. An integration test will exercise 100 simultaneous attempts for one slot and inspect what PostgreSQL actually stored.
+## Deployment and limitations
 
-## Design guide
+See [TLS deployment and release checklist](docs/production-release.md). The separate production Compose file is a candidate configuration, not a deployed service. No public demo URL, measured production performance, independent security audit or regulatory compliance is claimed. No real patient data should be used. Single-instance sessions, five-second polling, manual receptionist identifiers and approximate waits are deliberate MVP limitations.
 
-| Read | Use it to answer |
-| --- | --- |
-| [Requirements and scope](docs/requirements.md) | Which workflows make a complete MVP? What will count as success? |
-| [Architecture](docs/architecture.md) | Which module owns each decision, and how do requests reach it? |
-| [Stack](docs/stack.md) | Which versions fit together, and why is each tool needed? |
-| [Database](docs/database.md) | Which constraints survive competing requests or a restart? |
-| [Workflows](docs/workflows.md) | What happens inside a booking, check-in, priority change or reconnection? |
-| [HTTP contract](docs/api.md) | What can each client send, receive, retry or recover from? |
-| [Access and privacy](docs/security.md) | Who can see or change a resource? |
-| [Verification and deployment](docs/verification-and-deployment.md) | How will we prove correctness and run a reproducible demo? |
-| [Decisions and evolution](docs/decisions.md) | Which trade-offs are deliberate, and what evidence would justify more infrastructure? |
-
-[Milestones](PROJECT_ROADMAP.md) · [Current status](PROJECT_STATUS.md) · [Contributor instructions](AGENTS.md)
-
-Synthetic patient data throughout. The application is designed for outpatient operations. Clinical decisions stay with authorized people.
-
-[Pre-implementation architecture review and Phase 1 conditions](docs/architecture-review.md)
+[Architecture decisions](docs/decisions.md) · [Security design](docs/security.md) · [Historical roadmap](PROJECT_ROADMAP.md) · [Historical status](PROJECT_STATUS.md) · [Portfolio walkthrough](docs/portfolio.md)

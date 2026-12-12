@@ -70,3 +70,11 @@ it('hides the verified workspace rail throughout an authoritative focus recheck'
   await screen.findByRole('heading', { name: 'Access unavailable' })
   expect(screen.queryByRole('link', { name: 'Facility administration' })).toBeNull()
 })
+
+it('offers appointments only in a verified patient workspace', () => {
+  const view = (account: Self) => <MemoryRouter initialEntries={['/appointments']}><WorkspaceFrame self={account}><h1>Sample</h1></WorkspaceFrame></MemoryRouter>
+  const { rerender } = render(view({ ...self, kind: 'PATIENT' }))
+  expect(screen.getByRole('link', { name: 'Appointments' }).getAttribute('aria-current')).toBe('page')
+  rerender(view(self))
+  expect(screen.queryByRole('link', { name: 'Appointments' })).toBeNull()
+})
